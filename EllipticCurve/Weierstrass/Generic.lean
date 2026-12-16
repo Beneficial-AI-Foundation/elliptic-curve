@@ -27,7 +27,8 @@ variable {L : Type u} [Field L] {W : WeierstrassCurve.Affine L}
 
 /-- A linear polynomial `a X + b` vanishes only when `a = b = 0`. -/
 theorem eq_zero_of_C_mul_X_add_C {a b : L} (h : C a * X + C b = 0) : a = 0 ∧ b = 0 :=
-  ⟨by simpa using congrArg (coeff · 1) h, by simpa using congrArg (coeff · 0) h⟩
+  ⟨by simpa using congrArg (fun p : L[X] => p.coeff 1) h,
+    by simpa using congrArg (fun p : L[X] => p.coeff 0) h⟩
 
 /-- **A change of variables over `L` fixing the generic point is the identity.** -/
 theorem eq_one_of_fix_generic {u r s t : L}
