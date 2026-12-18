@@ -177,7 +177,7 @@ theorem sq_eq_cube_of_equation (W' : WeierstrassCurve.Affine F) {c c₁ c₀ p�
     simp only [A, B, linY, cubicX, map_add, map_sub, map_mul, map_pow, map_neg, map_ofNat,
       aeval_C, aeval_X] at hy h ⊢
     linear_combination h - (algebraMap F W'.FunctionField c) ^ 2 * hy
-  have h3 := congrArg (coeff · 3) (W'.eq_zero_of_aeval_add_aeval_mul_fieldY hAB).1
+  have h3 := congrArg (fun p : F[X] => p.coeff 3) (W'.eq_zero_of_aeval_add_aeval_mul_fieldY hAB).1
   simp only [A, coeff_add, coeff_C_mul, coeff_X_pow, coeff_X, coeff_C, coeff_zero] at h3
   norm_num at h3
   linear_combination h3
@@ -211,8 +211,8 @@ theorem variableChange_eq_of_equation (W' : WeierstrassCurve.Affine F) {u r s t 
       aeval_C, aeval_X] at hy h ⊢
     linear_combination h - (algebraMap F W'.FunctionField u) ^ 6 * hy
   obtain ⟨hA, hB⟩ := W'.eq_zero_of_aeval_add_aeval_mul_fieldY hAB
-  have cA := fun n => congrArg (coeff · n) hA
-  have cB := fun n => congrArg (coeff · n) hB
+  have cA := fun n => congrArg (fun p : F[X] => p.coeff n) hA
+  have cB := fun n => congrArg (fun p : F[X] => p.coeff n) hB
   have hA2 := cA 2
   have hA1 := cA 1
   have hA0 := cA 0
