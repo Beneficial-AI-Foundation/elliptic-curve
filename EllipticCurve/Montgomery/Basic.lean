@@ -195,7 +195,8 @@ variable {M M' hA c hc hB}
 @[simp] theorem rescaleEquiv_zero : rescaleEquiv M M' hA c hc hB 0 = 0 :=
   map_zero _
 
-private theorem rescaleEquiv_some {x y : F} (h : (model M.A M.B).toAffine.Nonsingular x y) :
+/-- On the monic models, rescaling is `(x, y) ↦ (x / c², y / c³)`. -/
+theorem rescaleEquiv_some {x y : F} (h : (model M.A M.B).toAffine.Nonsingular x y) :
     ∃ h', rescaleEquiv M M' hA c hc hB (.some x y h) = .some (x / c ^ 2) (y / c ^ 3) h' := by
   have key : ∀ {W : WeierstrassCurve.Affine F} {a b a' b' : F} (h : W.Nonsingular a b),
       a = a' → b = b' → ∃ h', (Affine.Point.some a b h : W.Point) = .some a' b' h' := by
