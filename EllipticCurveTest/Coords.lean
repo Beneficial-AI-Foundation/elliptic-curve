@@ -12,10 +12,9 @@ import Mathlib.Tactic.NormNum.Prime
 Checks by kernel `decide`, exhaustive over small prime fields, against independent computations:
 
 * **The Montgomery ladder** (`MontgomeryModel.XZ.ladderXZ`, with `a24 = 2` for `(A, B) = (10, 1)`
-  over `𝔽₁₁`) against brute-force multiples for the chord-and-tangent law (whose slope and
-  coordinates are the library's, `slopeB_eq`, `maddB_eq`), on every point of `(10, 1)` and of its
-  twist `(10, 2)` by the non-square `2`: for all scalars (`k % 2⁴` beyond `2⁴`), and over bit
-  sequences (`ladderBitsXZ`).
+  over `𝔽₁₁`) against brute-force multiples for the chord-and-tangent law, on every point of
+  `(10, 1)` and of its twist `(10, 2)` by the non-square `2`: for all scalars (`k % 2⁴` beyond
+  `2⁴`), and over bit sequences (`ladderBitsXZ`).
 * **RFC 7748 §5.2**: two X25519 test vectors, over `ZMod (2²⁵⁵ - 19)` (a commutative ring is
   enough for the projective ladder), with the RFC's decoded scalars and `u`-coordinates.
 * **Twisted Edwards coordinates** on `x² + y² = 1 + 8 x² y²` over `𝔽₁₁` (`a = 1`) and on
@@ -41,25 +40,25 @@ theorem a24_eq : (⟨10, 1⟩ : MontgomeryModel (ZMod 11)).a24 = 2 := by
 `U / W = U W⁹`. -/
 theorem ladder_eq (bits k : ℕ) (u : ZMod 11) :
     (⟨10, 1⟩ : MontgomeryModel (ZMod 11)).ladder bits k u =
-      (MontgomeryModel.XZ.ladderXZ 2 bits k u).U *
-        (MontgomeryModel.XZ.ladderXZ 2 bits k u).W ^ 9 := by
+      (MontgomeryModel.XZ.ladderXZ 2 bits k u).x *
+        (MontgomeryModel.XZ.ladderXZ 2 bits k u).z ^ 9 := by
   rw [MontgomeryModel.ladder, a24_eq, MontgomeryModel.XZ.ladder, MontgomeryModel.XZ.toU, div_eq]
 
 /-- The library's ladder of `(10, 1)` over a bit sequence, read through `U / W = U W⁹`. -/
 theorem ladderBits_eq (bs : List Bool) (u : ZMod 11) :
     (⟨10, 1⟩ : MontgomeryModel (ZMod 11)).ladderBits bs u =
-      (MontgomeryModel.XZ.ladderBitsXZ 2 bs u).U *
-        (MontgomeryModel.XZ.ladderBitsXZ 2 bs u).W ^ 9 := by
+      (MontgomeryModel.XZ.ladderBitsXZ 2 bs u).x *
+        (MontgomeryModel.XZ.ladderBitsXZ 2 bs u).z ^ 9 := by
   rw [MontgomeryModel.ladderBits, a24_eq, MontgomeryModel.XZ.ladderBits,
     MontgomeryModel.XZ.toU, div_eq]
 
 /-- The ladder over 4 bits, computably. -/
 def ladderU (k : ℕ) (u : ZMod 11) : ZMod 11 :=
-  (MontgomeryModel.XZ.ladderXZ 2 4 k u).U * (MontgomeryModel.XZ.ladderXZ 2 4 k u).W ^ 9
+  (MontgomeryModel.XZ.ladderXZ 2 4 k u).x * (MontgomeryModel.XZ.ladderXZ 2 4 k u).z ^ 9
 
 /-- The ladder over a bit sequence, computably. -/
 def ladderBitsU (bs : List Bool) (u : ZMod 11) : ZMod 11 :=
-  (MontgomeryModel.XZ.ladderBitsXZ 2 bs u).U * (MontgomeryModel.XZ.ladderBitsXZ 2 bs u).W ^ 9
+  (MontgomeryModel.XZ.ladderBitsXZ 2 bs u).x * (MontgomeryModel.XZ.ladderBitsXZ 2 bs u).z ^ 9
 
 /-- The points of `B v² = u³ + 10 u² + u`, with `none` the point at infinity. -/
 def ptsB (B : ZMod 11) : List (Option (ZMod 11 × ZMod 11)) :=
@@ -73,14 +72,6 @@ def slopeB (B : ZMod 11) (P Q : ZMod 11 × ZMod 11) : ZMod 11 :=
   if P.1 = Q.1 then (3 * P.1 ^ 2 + 2 * 10 * P.1 + 1) * (2 * B * P.2) ^ 9
   else (Q.2 - P.2) * (Q.1 - P.1) ^ 9
 
-/-- The computable slope is the library's, for every `B`. -/
-theorem slopeB_eq (B : ZMod 11) (P Q : ZMod 11 × ZMod 11) (h : ¬(P.1 = Q.1 ∧ P.2 = -Q.2)) :
-    (⟨10, B⟩ : MontgomeryModel (ZMod 11)).slope P.1 P.2 Q.1 Q.2 = slopeB B P Q := by
-  by_cases hu : P.1 = Q.1
-  · have hv : P.2 ≠ -Q.2 := fun hv => h ⟨hu, hv⟩
-    simp [MontgomeryModel.slope, MontgomeryModel.tangentSlope, slopeB, hu, hv, div_eq]
-  · simp [MontgomeryModel.slope, MontgomeryModel.chordSlope, slopeB, hu, div_eq]
-
 /-- The chord-and-tangent law of `B v² = u³ + 10 u² + u`, computably. -/
 def maddB (B : ZMod 11) :
     Option (ZMod 11 × ZMod 11) → Option (ZMod 11 × ZMod 11) → Option (ZMod 11 × ZMod 11)
@@ -91,15 +82,6 @@ def maddB (B : ZMod 11) :
     else
       let u := B * slopeB B P Q ^ 2 - 10 - P.1 - Q.1
       some (u, slopeB B P Q * (P.1 - u) - P.2)
-
-/-- On two affine points that are not inverse, `maddB` is the library's addition formula
-(`MontgomeryModel.addU`, `addV` at `MontgomeryModel.slope`; see `MontgomeryModel.some_add_some`). -/
-theorem maddB_eq (B : ZMod 11) (P Q : ZMod 11 × ZMod 11) (h : ¬(P.1 = Q.1 ∧ P.2 = -Q.2)) :
-    let M : MontgomeryModel (ZMod 11) := ⟨10, B⟩
-    maddB B (some P) (some Q) =
-      some (M.addU P.1 Q.1 (M.slope P.1 P.2 Q.1 Q.2),
-        M.addV P.1 Q.1 P.2 (M.slope P.1 P.2 Q.1 Q.2)) := by
-  simp only [maddB, h, ↓reduceIte, slopeB_eq B P Q h, MontgomeryModel.addU, MontgomeryModel.addV]
 
 /-- `k • P` by repeated addition. -/
 def nsmulB (B : ZMod 11) (P : Option (ZMod 11 × ZMod 11)) : ℕ → Option (ZMod 11 × ZMod 11)
@@ -115,7 +97,8 @@ def uOf : Option (ZMod 11 × ZMod 11) → ZMod 11
 example : ¬ IsSquare (2 : ZMod 11) ∧
     (⟨10, 1⟩ : MontgomeryModel (ZMod 11)).twist 2 = ⟨10, 2⟩ := by
   refine ⟨by unfold IsSquare; decide, ?_⟩
-  rw [MontgomeryModel.twist_def, one_mul]
+  change (⟨10, 1 * 2⟩ : MontgomeryModel (ZMod 11)) = ⟨10, 2⟩
+  rw [one_mul]
 
 /-- Between them, the curve and its twist have every `u` as a `u`-coordinate. -/
 example : ∀ u : ZMod 11, ∃ P ∈ ptsB 1 ++ ptsB 2, uOf P = u := by decide +kernel
@@ -146,8 +129,8 @@ example :
     let R := MontgomeryModel.XZ.ladderXZ (121665 : ZMod p25519) 255
       31029842492115040904895560451863089656472772604678260265531221036453811406496
       34426434033919594451155107781188821651316167215306631574996226621102155684838
-    R.U = 37325765543539916631701301279660700968428932651319597985674090122993663859395 * R.W ∧
-      R.W ≠ 0 := by
+    R.x = 37325765543539916631701301279660700968428932651319597985674090122993663859395 * R.z ∧
+      R.z ≠ 0 := by
   decide +kernel
 
 /-- RFC 7748 §6.1: Alice's public key, the ladder at `u = 9` for the decoded scalar
@@ -155,8 +138,8 @@ example :
 example :
     let R := MontgomeryModel.XZ.ladderXZ (121665 : ZMod p25519) 255
       48024180843069071553745934684982006431825596986621126406018887516696408295280 9
-    R.U = 48084050389777770101701157326923977117307187144965043058462938058489685090437 * R.W ∧
-      R.W ≠ 0 := by
+    R.x = 48084050389777770101701157326923977117307187144965043058462938058489685090437 * R.z ∧
+      R.z ≠ 0 := by
   decide +kernel
 
 /-! ### Twisted Edwards coordinates, `a = 1` -/

@@ -4,7 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: BAIF
 -/
 module
-public import EllipticCurve.TwistedEdwards.Lemmas
+public import EllipticCurve.TwistedEdwards.Group
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.NormNum
@@ -156,7 +156,8 @@ theorem toPoint_of_not_onCurve {P : E.Extended} (h : ¬ P.OnCurve) :
   rw [dite_eq_right h]
 
 /-- Off the curve of a complete model, `toPoint` is `0`. -/
-theorem toPoint_eq_zero_of_not_onCurve [E.IsComplete] {P : E.Extended} (h : ¬ P.OnCurve) :
+theorem toPoint_eq_zero_of_not_onCurve [E.IsComplete] [DecidableEq F] {P : E.Extended}
+    (h : ¬ P.OnCurve) :
     P.toPoint = 0 := by
   rw [toPoint_of_not_onCurve h, zero_eq_mk]
 
@@ -240,7 +241,8 @@ theorem toPoint_of_not_onCurve {P : E.Projective} (h : ¬ P.OnCurve) :
   rw [dite_eq_right h]
 
 /-- Off the curve of a complete model, `toPoint` is `0`. -/
-theorem toPoint_eq_zero_of_not_onCurve [E.IsComplete] {P : E.Projective} (h : ¬ P.OnCurve) :
+theorem toPoint_eq_zero_of_not_onCurve [E.IsComplete] [DecidableEq F] {P : E.Projective}
+    (h : ¬ P.OnCurve) :
     P.toPoint = 0 := by
   rw [toPoint_of_not_onCurve h, zero_eq_mk]
 
@@ -324,7 +326,8 @@ theorem toPoint_of_not_onCurve {P : E.Completed} (h : ¬ P.OnCurve) :
   rw [dite_eq_right h]
 
 /-- Off the curve of a complete model, `toPoint` is `0`. -/
-theorem toPoint_eq_zero_of_not_onCurve [E.IsComplete] {P : E.Completed} (h : ¬ P.OnCurve) :
+theorem toPoint_eq_zero_of_not_onCurve [E.IsComplete] [DecidableEq F] {P : E.Completed}
+    (h : ¬ P.OnCurve) :
     P.toPoint = 0 := by
   rw [toPoint_of_not_onCurve h, zero_eq_mk]
 

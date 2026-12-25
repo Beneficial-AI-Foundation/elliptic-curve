@@ -78,7 +78,7 @@ theorem onCurve_of_eq_add {R : E.Completed} {c : F} (hc : c ≠ 0) (p q : E.Poin
 
 /-- A completed point `c • (x₁ y₂ + x₂ y₁, y₁ y₂ - a x₁ x₂, addDen₁ p q, addDen₂ p q)` with
 `c ≠ 0` is on the curve and represents `p + q`. -/
-theorem onCurve_and_toPoint_eq_add [NeZero (6 : F)] {R : E.Completed} {c : F} (hc : c ≠ 0)
+theorem onCurve_and_toPoint_eq_add [DecidableEq F] {R : E.Completed} {c : F} (hc : c ≠ 0)
     (p q : E.Point) (hX : R.X = c * (p.x * q.y + q.x * p.y))
     (hY : R.Y = c * (p.y * q.y - E.a * p.x * q.x)) (hZ : R.Z = c * addDen₁ p q)
     (hT : R.T = c * addDen₂ p q) : R.OnCurve ∧ R.toPoint = p + q := by
@@ -117,7 +117,7 @@ theorem onCurve_of_eq_add {R : E.Projective} {c : F} (hc : c ≠ 0) (p q : E.Poi
 
 /-- A projective point `c • ((x₁ y₂ + x₂ y₁) D₂, (y₁ y₂ - a x₁ x₂) D₁, D₁ D₂)`, with
 `D₁ = addDen₁ p q`, `D₂ = addDen₂ p q` and `c ≠ 0`, is on the curve and represents `p + q`. -/
-theorem onCurve_and_toPoint_eq_add [NeZero (6 : F)] {R : E.Projective} {c : F} (hc : c ≠ 0)
+theorem onCurve_and_toPoint_eq_add [DecidableEq F] {R : E.Projective} {c : F} (hc : c ≠ 0)
     (p q : E.Point) (hX : R.X = c * ((p.x * q.y + q.x * p.y) * addDen₂ p q))
     (hY : R.Y = c * ((p.y * q.y - E.a * p.x * q.x) * addDen₁ p q))
     (hZ : R.Z = c * (addDen₁ p q * addDen₂ p q)) : R.OnCurve ∧ R.toPoint = p + q := by
@@ -161,7 +161,7 @@ theorem onCurve_of_eq_add {R : E.Extended} {c : F} (hc : c ≠ 0) (p q : E.Point
 /-- An extended point `c • ((x₁ y₂ + x₂ y₁) D₂, (y₁ y₂ - a x₁ x₂) D₁, D₁ D₂,
 (x₁ y₂ + x₂ y₁) (y₁ y₂ - a x₁ x₂))`, with `D₁ = addDen₁ p q`, `D₂ = addDen₂ p q` and `c ≠ 0`, is
 on the curve and represents `p + q`. -/
-theorem onCurve_and_toPoint_eq_add [NeZero (6 : F)] {R : E.Extended} {c : F} (hc : c ≠ 0)
+theorem onCurve_and_toPoint_eq_add [DecidableEq F] {R : E.Extended} {c : F} (hc : c ≠ 0)
     (p q : E.Point) (hX : R.X = c * ((p.x * q.y + q.x * p.y) * addDen₂ p q))
     (hY : R.Y = c * ((p.y * q.y - E.a * p.x * q.x) * addDen₁ p q))
     (hZ : R.Z = c * (addDen₁ p q * addDen₂ p q))
@@ -204,7 +204,7 @@ theorem double_onCurve (h : P.OnCurve) : P.double.OnCurve :=
   Completed.onCurve_of_eq_add (pow_ne_zero 2 h.1) _ _ hX hY hZ hT
 
 /-- "dbl-2008-bbjlp" doubles the represented point. -/
-theorem toPoint_double [NeZero (6 : F)] (h : P.OnCurve) : P.double.toPoint = 2 • P.toPoint := by
+theorem toPoint_double [DecidableEq F] (h : P.OnCurve) : P.double.toPoint = 2 • P.toPoint := by
   obtain ⟨hX, hY, hZ, hT⟩ := double_eq h
   rw [two_nsmul]
   exact (Completed.onCurve_and_toPoint_eq_add (pow_ne_zero 2 h.1) _ _ hX hY hZ hT).2
@@ -239,7 +239,7 @@ theorem add_onCurve (hP : P.OnCurve) (hQ : Q.OnCurve) : (P.add Q).OnCurve :=
   onCurve_of_eq_add (pow_ne_zero 2 (mul_ne_zero hP.1 hQ.1)) _ _ hX hY hZ hT
 
 /-- "add-2008-hwcd" adds the represented points. -/
-theorem toPoint_add [NeZero (6 : F)] (hP : P.OnCurve) (hQ : Q.OnCurve) :
+theorem toPoint_add [DecidableEq F] (hP : P.OnCurve) (hQ : Q.OnCurve) :
     (P.add Q).toPoint = P.toPoint + Q.toPoint :=
   let ⟨hX, hY, hZ, hT⟩ := add_eq hP hQ
   (onCurve_and_toPoint_eq_add (pow_ne_zero 2 (mul_ne_zero hP.1 hQ.1)) _ _ hX hY hZ hT).2
@@ -249,7 +249,7 @@ theorem double_onCurve (hP : P.OnCurve) : P.double.OnCurve :=
   add_onCurve hP hP
 
 /-- Doubling in extended coordinates doubles the represented point. -/
-theorem toPoint_double [NeZero (6 : F)] (hP : P.OnCurve) : P.double.toPoint = 2 • P.toPoint := by
+theorem toPoint_double [DecidableEq F] (hP : P.OnCurve) : P.double.toPoint = 2 • P.toPoint := by
   rw [two_nsmul]
   exact toPoint_add hP hP
 
@@ -265,7 +265,7 @@ theorem nsmulAux_onCurve (hP : P.OnCurve) (k n : ℕ) : (nsmulAux P k n).OnCurve
     · exact add_onCurve (double_onCurve (ih _)) hP
 
 /-- Double-and-add with enough fuel computes `n • P`. -/
-theorem toPoint_nsmulAux [NeZero (6 : F)] (hP : P.OnCurve) (k n : ℕ) (hn : n < 2 ^ k) :
+theorem toPoint_nsmulAux [DecidableEq F] (hP : P.OnCurve) (k n : ℕ) (hn : n < 2 ^ k) :
     (nsmulAux P k n).toPoint = n • P.toPoint := by
   induction k generalizing n with
   | zero =>
@@ -292,14 +292,14 @@ theorem nsmul_onCurve (hP : P.OnCurve) (n : ℕ) : (nsmul n P).OnCurve :=
   nsmulAux_onCurve hP n n
 
 /-- `nsmul n` computes `n • P` on the represented points. -/
-theorem toPoint_nsmul [NeZero (6 : F)] (hP : P.OnCurve) (n : ℕ) :
+theorem toPoint_nsmul [DecidableEq F] (hP : P.OnCurve) (n : ℕ) :
     (nsmul n P).toPoint = n • P.toPoint :=
   toPoint_nsmulAux hP n n Nat.lt_two_pow_self
 
 /-! ### The zero test -/
 
 /-- `(X : Y : Z : T)` on the curve represents `0` exactly when `X = 0` and `Y = Z`. -/
-theorem isZero_iff (hP : P.OnCurve) : P.IsZero ↔ P.toPoint = 0 := by
+theorem isZero_iff [DecidableEq F] (hP : P.OnCurve) : P.IsZero ↔ P.toPoint = 0 := by
   rw [Point.ext_iff, toPoint_x hP, toPoint_y hP, zero_x, zero_y, div_eq_zero_iff,
     or_iff_left hP.1, div_eq_one_iff_eq hP.1]
   rfl

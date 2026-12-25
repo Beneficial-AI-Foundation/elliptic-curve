@@ -7,9 +7,7 @@ module
 public import EllipticCurve.TwistedEdwards.Group
 public import Mathlib.Algebra.Group.Subgroup.Even
 public import Mathlib.Algebra.Module.Torsion.Basic
-import EllipticCurve.Mathlib.Algebra.Group.Even
-import EllipticCurve.Montgomery.Lemmas
-import EllipticCurve.TwistedEdwards.Lemmas
+import TauCeti.Algebra.Group.Even
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.NormNum
@@ -37,13 +35,13 @@ universe u
 
 namespace TwistedEdwardsModel
 
-variable {F : Type u} [Field F] {E : TwistedEdwardsModel F} [E.IsComplete]
+variable {F : Type u} [Field F] {E : TwistedEdwardsModel F} [E.IsComplete] [DecidableEq F]
 
 /-! ### The 4-torsion in coordinates -/
 
 /-- The 4-torsion of a complete model is `{x = 0} ∪ {y = 0}`: `4 • P = 0` exactly when `P.x = 0`
 or `P.y = 0` (the points `(0, ±1)` of order dividing `2` and `(±√(1/a), 0)` of order `4`). -/
-theorem four_nsmul_eq_zero_iff [NeZero (6 : F)] (P : E.Point) : 4 • P = 0 ↔ P.x = 0 ∨ P.y = 0 := by
+theorem four_nsmul_eq_zero_iff (P : E.Point) : 4 • P = 0 ↔ P.x = 0 ∨ P.y = 0 := by
   have h2 : (2 : F) ≠ 0 := IsComplete.two_ne_zero (E := E)
   have hden := addDen₁_ne_zero P P
   rw [show (4 : ℕ) = 2 * 2 from rfl, ← smul_smul, two_nsmul_eq_zero_iff, two_nsmul_x]
@@ -66,7 +64,7 @@ theorem four_nsmul_eq_zero_iff [NeZero (6 : F)] (P : E.Point) : 4 • P = 0 ↔ 
 
 /-- The 4-torsion subgroup `E.Point[4]` (Mathlib's `AddSubgroup.torsionBy`) of a complete model
 is `{x = 0} ∪ {y = 0}`. -/
-theorem mem_torsionBy_four_iff [NeZero (6 : F)] (P : E.Point) :
+theorem mem_torsionBy_four_iff (P : E.Point) :
     P ∈ AddSubgroup.torsionBy E.Point 4 ↔ P.x = 0 ∨ P.y = 0 := by
   rw [show (4 : ℤ) = ((4 : ℕ) : ℤ) from rfl, AddSubgroup.torsionBy.nsmul_iff,
     four_nsmul_eq_zero_iff]
@@ -96,7 +94,7 @@ theorem isSquare_toMontgomery_B_mul_u_iff (P : E.Point) :
         (2 / ((E.a - E.d) * (1 - P.y))) ^ 2 * ((E.a - E.d) * (1 - P.y ^ 2)) := by
       field_simp
       ring
-    rw [key, isSquare_sq_mul_iff (div_ne_zero h2 (mul_ne_zero had h1y))]
+    rw [key, (div_ne_zero h2 (mul_ne_zero had h1y)).isUnit.isSquare_sq_mul_iff]
 
 variable (E)
 

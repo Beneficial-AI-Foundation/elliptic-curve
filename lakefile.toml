@@ -12,10 +12,12 @@ relaxedAutoImplicit = false
 weak.linter.mathlibStandardSet = true
 weak.linter.style.header = true
 
+# Tau Ceti (and through it Mathlib, at the commit Tau Ceti pins). Pin a Tau Ceti tag: its oleans
+# are then in Tau Ceti's trusted cache (`lake cache get --package=TauCeti`).
 [[require]]
-name = "mathlib"
-scope = "leanprover-community"
-rev = "v4.36.0"
+name = "TauCeti"
+git = "https://github.com/TauCetiProject/TauCeti"
+rev = "v4.38.0-rc2"
 
 [[lean_lib]]
 name = "EllipticCurve"

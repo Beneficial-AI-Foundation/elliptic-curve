@@ -75,7 +75,8 @@ theorem onCurve_identity : (identity : E.Extended).OnCurve := by
     exact E.equation_zero_one
 
 /-- The identity `(0 : 1 : 1 : 0)` represents `0`. -/
-theorem toPoint_identity [E.IsComplete] : (identity : E.Extended).toPoint = 0 := by
+theorem toPoint_identity [E.IsComplete] [DecidableEq F] :
+    (identity : E.Extended).toPoint = 0 := by
   refine Point.ext ?_ ?_
   · rw [toPoint_x onCurve_identity, zero_x]
     exact zero_div 1
@@ -92,7 +93,7 @@ theorem onCurve_neg {P : E.Extended} (h : P.OnCurve) : P.neg.OnCurve := by
     exact equation_neg h.2.2
 
 /-- Negation in coordinates is negation of the represented point. -/
-theorem toPoint_neg [E.IsComplete] {P : E.Extended} (h : P.OnCurve) :
+theorem toPoint_neg [E.IsComplete] [DecidableEq F] {P : E.Extended} (h : P.OnCurve) :
     P.neg.toPoint = -P.toPoint := by
   refine Point.ext ?_ ?_
   · rw [toPoint_x (onCurve_neg h), neg_x, toPoint_x h]
@@ -174,7 +175,8 @@ theorem onCurve_identity : (identity : E.Projective).OnCurve := by
   exact E.equation_zero_one
 
 /-- The identity `(0 : 1 : 1)` represents `0`. -/
-theorem toPoint_identity [E.IsComplete] : (identity : E.Projective).toPoint = 0 := by
+theorem toPoint_identity [E.IsComplete] [DecidableEq F] :
+    (identity : E.Projective).toPoint = 0 := by
   refine Point.ext ?_ ?_
   · rw [toPoint_x onCurve_identity, zero_x]
     exact zero_div 1
@@ -189,7 +191,7 @@ theorem onCurve_neg {P : E.Projective} (h : P.OnCurve) : P.neg.OnCurve := by
   exact equation_neg h.2
 
 /-- Negation in coordinates is negation of the represented point. -/
-theorem toPoint_neg [E.IsComplete] {P : E.Projective} (h : P.OnCurve) :
+theorem toPoint_neg [E.IsComplete] [DecidableEq F] {P : E.Projective} (h : P.OnCurve) :
     P.neg.toPoint = -P.toPoint := by
   refine Point.ext ?_ ?_
   · rw [toPoint_x (onCurve_neg h), neg_x, toPoint_x h]
@@ -278,7 +280,8 @@ theorem onCurve_identity : (identity : E.Completed).OnCurve := by
   exact E.equation_zero_one
 
 /-- The identity `((0 : 1), (1 : 1))` represents `0`. -/
-theorem toPoint_identity [E.IsComplete] : (identity : E.Completed).toPoint = 0 := by
+theorem toPoint_identity [E.IsComplete] [DecidableEq F] :
+    (identity : E.Completed).toPoint = 0 := by
   refine Point.ext ?_ ?_
   · rw [toPoint_x onCurve_identity, zero_x]
     exact zero_div 1
@@ -293,7 +296,7 @@ theorem onCurve_neg {P : E.Completed} (h : P.OnCurve) : P.neg.OnCurve := by
   exact equation_neg h.2.2
 
 /-- Negation in coordinates is negation of the represented point. -/
-theorem toPoint_neg [E.IsComplete] {P : E.Completed} (h : P.OnCurve) :
+theorem toPoint_neg [E.IsComplete] [DecidableEq F] {P : E.Completed} (h : P.OnCurve) :
     P.neg.toPoint = -P.toPoint := by
   refine Point.ext ?_ ?_
   · rw [toPoint_x (onCurve_neg h), neg_x, toPoint_x h]
