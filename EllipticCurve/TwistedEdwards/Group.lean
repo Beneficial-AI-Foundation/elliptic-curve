@@ -84,8 +84,6 @@ private theorem cert_tangent {A B a d X₁ Y₁ x₁ y₁ ℓ X₃ Y₃ : F} (h2
     (hX₃ : X₃ = ℓ ^ 2 - A * B - X₁ - X₁) (hY₃ : Y₃ = -(ℓ * (X₃ - X₁) + Y₁)) :
     (X₃ - B) * (1 - d * x₁ * x₁ * y₁ * y₁) = (X₃ + B) * (y₁ * y₁ - a * x₁ * x₁) ∧
       B * X₃ * (1 + d * x₁ * x₁ * y₁ * y₁) = Y₃ * (x₁ * y₁ + x₁ * y₁) := by
-  have h4 : (4 : F) ≠ 0 := by
-    rw [show (4 : F) = 2 * 2 by norm_num]; exact mul_ne_zero h2 h2
   subst hY₃ hX₃ hℓ hx₁ hy₁ ha hd
   constructor
   · rw [← sub_eq_zero]
@@ -94,7 +92,7 @@ private theorem cert_tangent {A B a d X₁ Y₁ x₁ y₁ ℓ X₃ Y₃ : F} (h2
     linear_combination (norm := (field_simp; ring)) (-4*A^2*B^3*X₁^3 - 4*A*B^4*X₁^2 - 12*A*B^2*X₁^4
         - 4*A*B^2*X₁*Y₁^2 - B^5*X₁ - 6*B^3*X₁^3 - 2*B^3*Y₁^2 - 9*B*X₁^5 - 10*B*X₁^2*Y₁^2) * h₁
   · rw [← sub_eq_zero]
-    refine (mul_eq_zero.mp (?_ : _ * (4*Y₁^4*(X₁ + B)^2) = 0)).resolve_right
+    refine (mul_eq_zero.mp (?_ : _ * (2*Y₁^2*(X₁ + B))^2 = 0)).resolve_right
       (by apply_rules [mul_ne_zero, pow_ne_zero])
     linear_combination (norm := (field_simp; ring)) (4*A^2*B^5*X₁^2 + 8*A^2*B^4*X₁^3
         - 12*A^2*B^3*X₁^4 + 4*A*B^6*X₁ + 8*A*B^5*X₁^2 - 4*A*B^4*Y₁^2 + 24*A*B^3*X₁^4
@@ -201,9 +199,7 @@ private theorem ofMontgomery_toMontgomeryFun (P : E.Point) :
   have h2 := IsComplete.two_ne_zero (E := E)
   unfold toMontgomeryFun
   split_ifs with hy
-  · ext
-    · exact (x_eq_zero_of_y_eq_one P.equation hy).symm
-    · exact hy.symm
+  · exact Point.ext (x_eq_zero_of_y_eq_one P.equation hy).symm hy.symm
   · have hy' : 1 - P.y ≠ 0 := sub_ne_zero.mpr (Ne.symm hy)
     ext
     · change 𝔹 * monX P / (𝔹 * monX P / P.x) = P.x
@@ -244,11 +240,7 @@ private theorem toMontgomeryFun_ofMontgomery (S : E.toMontgomery.Point) :
     change 𝔹 * X / (𝔹 * X / Y) = Y
     by_cases hY : Y = 0
     · rw [hY, div_zero, div_zero]
-    · have hX0 : X ≠ 0 := by
-        rintro rfl
-        apply hY
-        have := equation_iff'.mp h.1
-        simpa using this
+    · have hX0 : X ≠ 0 := by rintro rfl; exact hY (by simpa using equation_iff'.mp h.1)
       field_simp
 
 /-- The bijection between the points of `E` and those of its Montgomery model. -/
@@ -345,9 +337,7 @@ private theorem ofMontgomery_some_add_some {X₁ Y₁ X₂ Y₂ : F}
       (Q := ofMontgomery (.some _ _ h₂)) (by
         change 𝔹 * X₁ / Y₂ = -(𝔹 * X₁ / -Y₂)
         rw [div_neg, neg_neg]) rfl
-    ext
-    · exact hx.symm
-    · exact hy.symm
+    exact Point.ext hx.symm hy.symm
   have hY₂ : Y₂ ≠ 0 := fun h0 => hxy
     ⟨by rw [E.x_eq_zero_of_y_eq_zero h₁.1 (hY h0), E.x_eq_zero_of_y_eq_zero h₂.1 h0],
       by rw [hnegY, hY h0, h0, neg_zero]⟩
@@ -435,9 +425,7 @@ theorem neg_eq_mk (P : E.Point) : -P = ⟨-P.x, P.y, equation_neg P.equation⟩ 
   refine neg_eq_of_add_eq_zero_right ?_
   rw [add_eq_mk, zero_eq_mk]
   obtain ⟨hx, hy⟩ := addX_addY_of_neg (P := P) (Q := ⟨-P.x, P.y, equation_neg P.equation⟩) rfl rfl
-  ext
-  · exact hx
-  · exact hy
+  exact Point.ext hx hy
 
 @[simp] theorem neg_x (P : E.Point) : (-P).x = -P.x := by rw [neg_eq_mk]
 
@@ -454,13 +442,8 @@ theorem two_nsmul_y (P : E.Point) : (2 • P).y = addY P P := by rw [two_nsmul, 
 /-- The `2`-torsion of a complete model is `{(0, 1), (0, -1)}`: `2 • P = 0` exactly when
 `x = 0`. -/
 theorem two_nsmul_eq_zero_iff (P : E.Point) : 2 • P = 0 ↔ P.x = 0 := by
-  rw [two_nsmul, add_eq_zero_iff_eq_neg, Point.ext_iff, neg_x, neg_y, and_iff_left rfl]
-  have h2 : (2 : F) ≠ 0 := IsComplete.two_ne_zero (E := E)
-  constructor
-  · intro h
-    exact (mul_eq_zero.mp (by linear_combination h : (2 : F) * P.x = 0)).resolve_left h2
-  · intro h
-    rw [h, neg_zero]
+  rw [two_nsmul, add_eq_zero_iff_eq_neg, Point.ext_iff, neg_x, neg_y, and_iff_left rfl,
+    eq_neg_iff_add_eq_zero, ← two_mul, mul_eq_zero, or_iff_right (IsComplete.two_ne_zero E)]
 
 /-! ### The isomorphism with the Montgomery model -/
 
@@ -488,8 +471,8 @@ theorem toMontgomeryEquiv_of_y_eq_one (P : E.Point) (h : P.y = 1) :
 /-- `(0, -1)` goes to the point `(0, 0)` of order two. -/
 theorem toMontgomeryEquiv_of_y_eq_neg_one (P : E.Point) (h : P.y = -1) :
     E.toMontgomeryEquiv P = twoTorsionPoint 𝔸 E.toMontgomery_B_ne_zero := by
-  have h2 : (2 : F) ≠ 0 := IsComplete.two_ne_zero (E := E)
-  have hy : P.y ≠ 1 := by rw [h]; intro h'; exact h2 (by linear_combination -h')
+  have hy : P.y ≠ 1 := by
+    rw [h]; intro h'; exact IsComplete.two_ne_zero (E := E) (by linear_combination -h')
   rw [toMontgomeryEquiv_apply, toMontgomeryFun, dite_eq_right_of_eq_false (eq_false hy),
     some_eq_twoTorsionPoint_iff, monX, h, add_neg_cancel, mul_zero, zero_div]
 
