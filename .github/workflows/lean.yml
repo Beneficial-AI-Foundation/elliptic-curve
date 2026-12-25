@@ -14,10 +14,14 @@ jobs:
 
     steps:
       - uses: actions/checkout@v5
-      # Strict build (warnings are errors) and the Mathlib linters (`lake lint`).
+      # Install the toolchain and fetch Mathlib's oleans; the build itself is below.
       - uses: leanprover/lean-action@v1
         with:
-          build-args: "--wfail"
-          lint: true
-      # The tests (a separate, non-default library).
+          auto-config: false
+          use-mathlib-cache: true
+      # Tau Ceti's oleans, from its trusted cache.
+      - run: lake cache get --package=TauCeti
+      # Strict build (warnings are errors), the linters, and the tests (a non-default library).
+      - run: lake build --wfail
+      - run: lake lint
       - run: lake build --wfail EllipticCurveTest
