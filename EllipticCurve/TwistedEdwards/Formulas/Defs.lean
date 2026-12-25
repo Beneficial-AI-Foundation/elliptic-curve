@@ -19,9 +19,9 @@ exposed formulas for every `a`, named as in the Explicit-Formulas Database:
 
 Field inversion appears nowhere, so that kernel `decide` can evaluate them on constants.
 Correctness with respect to `toPoint`, on a complete model, is in
-`EllipticCurve.TwistedEdwards.Formulas.Lemmas`, together with the criteria that recognise a
-sum in each coordinate system (`*.onCurve_of_eq_add`, `*.onCurve_and_toPoint_eq_add`), which also
-prove other formulas built on these coordinates.
+`EllipticCurve.TwistedEdwards.Formulas.Lemmas`, together with the criterion that recognises a
+sum in completed coordinates (`Completed.onCurve_and_toPoint_eq_add`), which also proves other
+formulas built on these coordinates.
 
 Ported from curve25519-dalek's Lean verification
 (`Curve25519/Models/TwistedEdwards/Formulas/Defs.lean`, commit `d2e92e7`), without the mixed
@@ -71,7 +71,7 @@ result is `(E F : G H : F G : E H)`. No inversion: kernel `decide` can evaluate 
   P.add P
 
 /-- Double-and-add with fuel `k`: `nsmulAux P k n` represents `n • P` for `n < 2 ^ k`
-(`nsmulAux_spec` in `EllipticCurve.TwistedEdwards.Formulas.Lemmas`). Structural recursion on
+(`toPoint_nsmulAux` in `EllipticCurve.TwistedEdwards.Formulas.Lemmas`). Structural recursion on
 the fuel, so that kernel `decide` can evaluate it. -/
 @[expose] def nsmulAux (P : E.Extended) : ℕ → ℕ → E.Extended
   | 0, _ => identity

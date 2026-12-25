@@ -114,12 +114,8 @@ satisfies the equation. -/
 theorem onCurve_iff_homogeneous (P : E.Extended) :
     P.OnCurve ↔ P.Z ≠ 0 ∧ P.X * P.Y = P.Z * P.T ∧
       E.a * P.X ^ 2 * P.Z ^ 2 + P.Y ^ 2 * P.Z ^ 2 = P.Z ^ 4 + E.d * P.X ^ 2 * P.Y ^ 2 := by
-  constructor
-  · rintro ⟨hZ, hT, h⟩
-    rw [equation_div_iff E hZ hZ] at h
-    exact ⟨hZ, hT, by linear_combination h⟩
-  · rintro ⟨hZ, hT, h⟩
-    exact ⟨hZ, hT, (E.equation_div_iff hZ hZ).mpr (by linear_combination h)⟩
+  refine and_congr_right fun hZ => and_congr_right' ((E.equation_div_iff hZ hZ).trans ?_)
+  ring_nf
 
 /-- `OnCurve` is decidable through its form without division (`onCurve_iff_homogeneous`), so
 that the kernel can evaluate it. -/
@@ -141,19 +137,16 @@ noncomputable def toPoint (P : E.Extended) : E.Point :=
 
 /-- The `x`-coordinate of the point represented by `(X : Y : Z : T)` is `X / Z`. -/
 theorem toPoint_x {P : E.Extended} (h : P.OnCurve) : P.toPoint.x = P.X / P.Z := by
-  unfold toPoint
-  rw [dite_eq_left h]
+  simp [toPoint, h]
 
 /-- The `y`-coordinate of the point represented by `(X : Y : Z : T)` is `Y / Z`. -/
 theorem toPoint_y {P : E.Extended} (h : P.OnCurve) : P.toPoint.y = P.Y / P.Z := by
-  unfold toPoint
-  rw [dite_eq_left h]
+  simp [toPoint, h]
 
 /-- Off the curve, `toPoint` is `(0, 1)`. -/
 theorem toPoint_of_not_onCurve {P : E.Extended} (h : ¬ P.OnCurve) :
     P.toPoint = ⟨0, 1, E.equation_zero_one⟩ := by
-  unfold toPoint
-  rw [dite_eq_right h]
+  simp [toPoint, h]
 
 /-- Off the curve of a complete model, `toPoint` is `0`. -/
 theorem toPoint_eq_zero_of_not_onCurve [E.IsComplete] [DecidableEq F] {P : E.Extended}
@@ -199,12 +192,8 @@ equation. -/
 theorem onCurve_iff_homogeneous (P : E.Projective) :
     P.OnCurve ↔ P.Z ≠ 0 ∧
       E.a * P.X ^ 2 * P.Z ^ 2 + P.Y ^ 2 * P.Z ^ 2 = P.Z ^ 4 + E.d * P.X ^ 2 * P.Y ^ 2 := by
-  constructor
-  · rintro ⟨hZ, h⟩
-    rw [equation_div_iff E hZ hZ] at h
-    exact ⟨hZ, by linear_combination h⟩
-  · rintro ⟨hZ, h⟩
-    exact ⟨hZ, (E.equation_div_iff hZ hZ).mpr (by linear_combination h)⟩
+  refine and_congr_right fun hZ => (E.equation_div_iff hZ hZ).trans ?_
+  ring_nf
 
 /-- `OnCurve` is decidable through its form without division (`onCurve_iff_homogeneous`), so
 that the kernel can evaluate it. -/
@@ -226,19 +215,16 @@ noncomputable def toPoint (P : E.Projective) : E.Point :=
 
 /-- The `x`-coordinate of the point represented by `(X : Y : Z)` is `X / Z`. -/
 theorem toPoint_x {P : E.Projective} (h : P.OnCurve) : P.toPoint.x = P.X / P.Z := by
-  unfold toPoint
-  rw [dite_eq_left h]
+  simp [toPoint, h]
 
 /-- The `y`-coordinate of the point represented by `(X : Y : Z)` is `Y / Z`. -/
 theorem toPoint_y {P : E.Projective} (h : P.OnCurve) : P.toPoint.y = P.Y / P.Z := by
-  unfold toPoint
-  rw [dite_eq_left h]
+  simp [toPoint, h]
 
 /-- Off the curve, `toPoint` is `(0, 1)`. -/
 theorem toPoint_of_not_onCurve {P : E.Projective} (h : ¬ P.OnCurve) :
     P.toPoint = ⟨0, 1, E.equation_zero_one⟩ := by
-  unfold toPoint
-  rw [dite_eq_right h]
+  simp [toPoint, h]
 
 /-- Off the curve of a complete model, `toPoint` is `0`. -/
 theorem toPoint_eq_zero_of_not_onCurve [E.IsComplete] [DecidableEq F] {P : E.Projective}
@@ -284,12 +270,8 @@ satisfies the equation. -/
 theorem onCurve_iff_homogeneous (P : E.Completed) :
     P.OnCurve ↔ P.Z ≠ 0 ∧ P.T ≠ 0 ∧
       E.a * P.X ^ 2 * P.T ^ 2 + P.Y ^ 2 * P.Z ^ 2 =
-        P.Z ^ 2 * P.T ^ 2 + E.d * P.X ^ 2 * P.Y ^ 2 := by
-  constructor
-  · rintro ⟨hZ, hT, h⟩
-    exact ⟨hZ, hT, (E.equation_div_iff hZ hT).mp h⟩
-  · rintro ⟨hZ, hT, h⟩
-    exact ⟨hZ, hT, (E.equation_div_iff hZ hT).mpr h⟩
+        P.Z ^ 2 * P.T ^ 2 + E.d * P.X ^ 2 * P.Y ^ 2 :=
+  and_congr_right fun hZ => and_congr_right fun hT => E.equation_div_iff hZ hT
 
 /-- `OnCurve` is decidable through its form without division (`onCurve_iff_homogeneous`), so
 that the kernel can evaluate it. -/
@@ -311,19 +293,16 @@ noncomputable def toPoint (P : E.Completed) : E.Point :=
 
 /-- The `x`-coordinate of the point represented by `((X : Z), (Y : T))` is `X / Z`. -/
 theorem toPoint_x {P : E.Completed} (h : P.OnCurve) : P.toPoint.x = P.X / P.Z := by
-  unfold toPoint
-  rw [dite_eq_left h]
+  simp [toPoint, h]
 
 /-- The `y`-coordinate of the point represented by `((X : Z), (Y : T))` is `Y / T`. -/
 theorem toPoint_y {P : E.Completed} (h : P.OnCurve) : P.toPoint.y = P.Y / P.T := by
-  unfold toPoint
-  rw [dite_eq_left h]
+  simp [toPoint, h]
 
 /-- Off the curve, `toPoint` is `(0, 1)`. -/
 theorem toPoint_of_not_onCurve {P : E.Completed} (h : ¬ P.OnCurve) :
     P.toPoint = ⟨0, 1, E.equation_zero_one⟩ := by
-  unfold toPoint
-  rw [dite_eq_right h]
+  simp [toPoint, h]
 
 /-- Off the curve of a complete model, `toPoint` is `0`. -/
 theorem toPoint_eq_zero_of_not_onCurve [E.IsComplete] [DecidableEq F] {P : E.Completed}
