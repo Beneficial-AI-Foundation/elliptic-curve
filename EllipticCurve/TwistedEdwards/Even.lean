@@ -42,25 +42,10 @@ variable {F : Type u} [Field F] {E : TwistedEdwardsModel F} [E.IsComplete] [Deci
 /-- The 4-torsion of a complete model is `{x = 0} ∪ {y = 0}`: `4 • P = 0` exactly when `P.x = 0`
 or `P.y = 0` (the points `(0, ±1)` of order dividing `2` and `(±√(1/a), 0)` of order `4`). -/
 theorem four_nsmul_eq_zero_iff (P : E.Point) : 4 • P = 0 ↔ P.x = 0 ∨ P.y = 0 := by
-  have h2 : (2 : F) ≠ 0 := IsComplete.two_ne_zero (E := E)
-  have hden := addDen₁_ne_zero P P
-  rw [show (4 : ℕ) = 2 * 2 from rfl, ← smul_smul, two_nsmul_eq_zero_iff, two_nsmul_x]
-  unfold addX
-  rw [div_eq_zero_iff]
-  constructor
-  · rintro (h | h)
-    · have h' : (2 * P.x) * P.y = 0 := by linear_combination h
-      rcases mul_eq_zero.mp h' with h' | h'
-      · exact Or.inl ((mul_eq_zero.mp h').resolve_left h2)
-      · exact Or.inr h'
-    · exact absurd h hden
-  · rintro (h | h)
-    · left
-      rw [h]
-      ring
-    · left
-      rw [h]
-      ring
+  rw [show (4 : ℕ) = 2 * 2 from rfl, ← smul_smul, two_nsmul_eq_zero_iff, two_nsmul_x, addX,
+    div_eq_zero_iff, or_iff_left (addDen₁_ne_zero P P),
+    show P.x * P.y + P.x * P.y = 2 * P.x * P.y by ring, mul_eq_zero, mul_eq_zero,
+    or_iff_right (IsComplete.two_ne_zero E)]
 
 /-- The 4-torsion subgroup `E.Point[4]` (Mathlib's `AddSubgroup.torsionBy`) of a complete model
 is `{x = 0} ∪ {y = 0}`. -/

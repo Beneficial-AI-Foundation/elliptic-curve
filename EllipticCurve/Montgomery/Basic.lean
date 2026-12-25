@@ -332,44 +332,32 @@ theorem isSquare_B_mul_u_two_nsmul (Q : M.Point) : IsSquare (M.B * (2 • Q).u) 
 so is `B u(Q₁ + Q₂)`. -/
 theorem isSquare_B_mul_u_add {Q₁ Q₂ : M.Point} (hQ₁ : IsSquare (M.B * Q₁.u))
     (hQ₂ : IsSquare (M.B * Q₂.u)) : IsSquare (M.B * (Q₁ + Q₂).u) := by
+  wlog hQ : M.B * Q₁.u = 0 ∨ M.B * Q₂.u ≠ 0 generalizing Q₁ Q₂ with H
+  · rw [add_comm]; exact H hQ₂ hQ₁ (by tauto)
   rcases Q₁ with _ | ⟨x₁, y₁, h₁⟩
   · rwa [← Affine.Point.zero_def, zero_add]
   rcases Q₂ with _ | ⟨x₂, y₂, h₂⟩
   · rwa [← Affine.Point.zero_def, add_zero]
-  rw [B_mul_u_some] at hQ₁ hQ₂
+  simp only [B_mul_u_some] at hQ₁ hQ₂ hQ
   by_cases hxy : x₁ = x₂ ∧ y₁ = (model M.A M.B).toAffine.negY x₂ y₂
   · rw [Affine.Point.add_of_Y_eq hxy.1 hxy.2, Point.u_zero, mul_zero]
     exact .zero
-  have hB : M.B ≠ 0 := IsNonsingular.B_ne_zero
-  have both : ¬(x₁ = 0 ∧ x₂ = 0) := fun h => hxy ⟨h.1.trans h.2.symm, by
-    rw [negY_eq, y_eq_zero_of_x_eq_zero h₁.1 h.1, y_eq_zero_of_x_eq_zero h₂.1 h.2, neg_zero]⟩
+  rw [Affine.Point.add_some hxy, B_mul_u_some]
   by_cases hx₁ : x₁ = 0
-  · have hx₂ : x₂ ≠ 0 := fun h => both ⟨hx₁, h⟩
+  · have hx₂ : x₂ ≠ 0 := fun h => hxy ⟨hx₁.trans h.symm, by
+      rw [negY_eq, y_eq_zero_of_x_eq_zero h₁.1 hx₁, y_eq_zero_of_x_eq_zero h₂.1 h, neg_zero]⟩
     obtain rfl := hx₁
     obtain rfl := y_eq_zero_of_x_eq_zero h₁.1 rfl
-    rw [Affine.Point.add_some hxy, B_mul_u_some]
     obtain ⟨r, hr⟩ := hQ₂
     have hr0 : r ≠ 0 := fun h => hx₂ (by rw [hr, h, mul_zero])
     have key := x_mul_addX_zero h₂.1 hx₂
     rw [show (model M.A M.B).toAffine.addX 0 x₂ _ = (M.B / r) ^ 2 by
       rw [div_pow, eq_div_iff (pow_ne_zero 2 hr0)]; linear_combination key - _ * hr]
     exact .sq _
-  by_cases hx₂ : x₂ = 0
-  · obtain rfl := hx₂
-    obtain rfl := y_eq_zero_of_x_eq_zero h₂.1 rfl
-    rw [add_comm, Affine.Point.add_some (fun h => hxy ⟨h.1.symm, by
-      rw [negY_eq] at h ⊢; linear_combination h.2⟩), B_mul_u_some]
-    obtain ⟨r, hr⟩ := hQ₁
-    have hr0 : r ≠ 0 := fun h => hx₁ (by rw [hr, h, mul_zero])
-    have key := x_mul_addX_zero h₁.1 hx₁
-    rw [show (model M.A M.B).toAffine.addX 0 x₁ _ = (M.B / r) ^ 2 by
-      rw [div_pow, eq_div_iff (pow_ne_zero 2 hr0)]; linear_combination key - _ * hr]
-    exact .sq _
-  rw [Affine.Point.add_some hxy, B_mul_u_some]
   obtain ⟨r₁, hr₁⟩ := hQ₁
   obtain ⟨r₂, hr₂⟩ := hQ₂
   have h0 : r₁ * r₂ ≠ 0 := mul_ne_zero (fun h => hx₁ (by rw [hr₁, h, mul_zero]))
-    (fun h => hx₂ (by rw [hr₂, h, mul_zero]))
+    (fun h => hQ.resolve_left hx₁ (by rw [hr₂, h, mul_zero]))
   have key := x_mul_x_mul_addX h₁.1 h₂.1 hxy
   set ℓ := (model M.A M.B).toAffine.slope x₁ x₂ y₁ y₂
   have hr : (r₁ * r₂) ^ 2 = x₁ * x₂ := by rw [hr₁, hr₂]; ring

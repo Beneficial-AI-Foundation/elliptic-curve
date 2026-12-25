@@ -117,12 +117,14 @@ theorem v_eq_zero_of_u_eq_zero {Q : M.Point} (h : Q.u = 0) : Q.v = 0 := by
     exact pow_eq_zero_iff two_ne_zero |>.mp
       ((mul_eq_zero.mp (by linear_combination hQ : M.B * Q.v ^ 2 = 0)).resolve_left hB)
 
+private theorem u_nsmul_of_v_eq_zero {Q : M.Point} (h : Q.v = 0) (n : ℕ) :
+    (n • Q).u = if Even n then 0 else Q.u := by
+  rw [nsmul_of_add_self_eq_zero (add_self_eq_zero_of_v_eq_zero h)]
+  split_ifs <;> rfl
+
 /-- All multiples of a point with `u = 0` have `u = 0`. -/
 theorem u_nsmul_of_u_eq_zero {Q : M.Point} (h : Q.u = 0) (n : ℕ) : (n • Q).u = 0 := by
-  rw [nsmul_of_add_self_eq_zero (add_self_eq_zero_of_v_eq_zero (v_eq_zero_of_u_eq_zero h))]
-  split_ifs
-  · exact Point.u_zero
-  · exact h
+  rw [u_nsmul_of_v_eq_zero (v_eq_zero_of_u_eq_zero h), h, ite_self]
 
 omit [DecidableEq F] in
 /-- Two points with the same nonzero `u`-coordinate are equal or opposite. -/
@@ -167,11 +169,7 @@ theorem u_nsmul_eq_u_nsmul_twist {c : F} (hc : ¬ IsSquare c) [(M.twist c).IsNon
       have h0 : M.B * c * Q.v ^ 2 = 0 := by linear_combination hQ - hP + M.B * P.v * hv
       exact pow_eq_zero_iff two_ne_zero |>.mp
         ((mul_eq_zero.mp h0).resolve_left (mul_ne_zero hB hc0))
-    rw [nsmul_of_add_self_eq_zero (add_self_eq_zero_of_v_eq_zero hv),
-      nsmul_of_add_self_eq_zero (add_self_eq_zero_of_v_eq_zero hw)]
-    split_ifs
-    · rw [Point.u_zero, Point.u_zero]
-    · exact h
+    rw [u_nsmul_of_v_eq_zero hv, u_nsmul_of_v_eq_zero hw, h]
   · exfalso
     have hw : Q.v ≠ 0 := by
       intro hw
