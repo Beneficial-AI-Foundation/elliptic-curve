@@ -6,8 +6,11 @@ Authors: BAIF
 module
 
 public import TauCeti.AlgebraicGeometry.EllipticCurve.Montgomery.Basic
+public import TauCeti.AlgebraicGeometry.EllipticCurve.Affine.FinitePoint
 public import TauCeti.AlgebraicGeometry.EllipticCurve.Affine.Point.VariableChange
 import TauCeti.AlgebraicGeometry.EllipticCurve.Affine.Point.Basic
+import TauCeti.AlgebraicGeometry.EllipticCurve.Affine.Point.Collinear
+import TauCeti.AlgebraicGeometry.EllipticCurve.Affine.Point.TwoTorsion
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.LinearCombination
 
@@ -18,7 +21,8 @@ A Montgomery model `M = (A, B)` over a field `F` is the equation `B v² = u³ + 
 `TauCeti.Montgomery.model A B`, the Weierstrass curve `y² = x³ + A B x² + B² x` reached by
 `x = B u`, `y = B² v`, with Mathlib's group law: `M.Point` is
 `(TauCeti.Montgomery.model M.A M.B).toAffine.Point`. The Montgomery coordinates of a point are
-`Point.u = x / B` and `Point.v = y / B²` (`0` at infinity).
+`Point.u = x / B` and `Point.v = y / B²` (`0` at infinity); conversely `M.point h` is the point
+with Montgomery coordinates `(u, v)`, given `h : M.Equation u v`.
 
 * `M.IsNonsingular`: `2 ≠ 0`, `B ≠ 0`, `A² ≠ 4`, i.e. the monic model is elliptic.
 * `M.twist c`: the quadratic twist `B c v² = u³ + A u² + u`.
@@ -42,13 +46,21 @@ open WeierstrassCurve TauCeti.Montgomery
 
 variable {F : Type u} [Field F] (M : MontgomeryModel F)
 
-/-- The defining equation `B v² = u³ + A u² + u` of the model. -/
-@[expose] def Equation (u v : F) : Prop :=
-  M.B * v ^ 2 = u ^ 3 + M.A * u ^ 2 + u
-
 /-- The right-hand side `u³ + A u² + u` of the equation. -/
 @[expose] def rhs (u : F) : F :=
   u ^ 3 + M.A * u ^ 2 + u
+
+/-- The defining equation `B v² = u³ + A u² + u` of the model. -/
+@[expose] def Equation (u v : F) : Prop :=
+  M.B * v ^ 2 = M.rhs u
+
+/-- The equation is decidable when equality in `F` is. -/
+instance instDecidableEquation [DecidableEq F] (u v : F) : Decidable (M.Equation u v) :=
+  inferInstanceAs (Decidable (_ = _))
+
+/-- `(0, 0)` is on every model. -/
+theorem equation_zero_zero : M.Equation 0 0 := by
+  simp [Equation, rhs]
 
 /-- Nonsingularity of the model: `2 ≠ 0`, `B ≠ 0` and `A² ≠ 4`; equivalently its monic model
 is elliptic (`TauCeti.Montgomery.isElliptic_model_iff_ne_zero`). -/
@@ -100,12 +112,13 @@ variable {M}
     simp [v, neg_div]
 
 /-- The Montgomery coordinates of an affine point are on the model. -/
-theorem equation_u_v [M.IsNonsingular] {x y : F} (h : (model M.A M.B).toAffine.Nonsingular x y) :
+private theorem equation_u_v [M.IsNonsingular] {x y : F}
+    (h : (model M.A M.B).toAffine.Nonsingular x y) :
     M.Equation (MontgomeryModel.Point.u (M := M) (.some x y h))
       (MontgomeryModel.Point.v (M := M) (.some x y h)) := by
   have hB : M.B ≠ 0 := IsNonsingular.B_ne_zero
   have := h.1
-  rw [u_some, v_some, Equation, ← equation_model_iff hB, mul_div_cancel₀ _ hB,
+  rw [u_some, v_some, Equation, rhs, ← equation_model_iff hB, mul_div_cancel₀ _ hB,
     mul_div_cancel₀ _ (pow_ne_zero 2 hB)]
   exact this
 
@@ -135,15 +148,19 @@ theorem Point.cases [M.IsNonsingular] (P : M.Point) :
     simp only [point, Point.u_some, Point.v_some, Affine.Point.some.injEq]
     exact ⟨(mul_div_cancel₀ x hB).symm, (mul_div_cancel₀ y (pow_ne_zero 2 hB)).symm⟩
 
+/-- The point `(0, 0)` is Tau Ceti's distinguished point of order two of the monic model. -/
+theorem point_zero_zero [M.IsNonsingular] :
+    M.point M.equation_zero_zero = twoTorsionPoint M.A (IsNonsingular.B_ne_zero (M := M)) := by
+  simp [point, twoTorsionPoint_def]
+
 variable {M} in
-/-- A point is determined by its Montgomery coordinates, apart from `∞` and `(0, 0)`, which both
-have coordinates `(0, 0)`. -/
+/-- The points with `u = 0` are `∞` and `(0, 0)`. -/
 theorem Point.u_eq_zero_iff [M.IsNonsingular] {P : M.Point} :
-    P.u = 0 ↔ P = 0 ∨ P = twoTorsionPoint M.A (IsNonsingular.B_ne_zero (M := M)) := by
+    P.u = 0 ↔ P = 0 ∨ P = M.point M.equation_zero_zero := by
   have hB : M.B ≠ 0 := IsNonsingular.B_ne_zero
   rcases P with _ | ⟨x, y, h⟩
   · simp [← Affine.Point.zero_def]
-  · rw [some_eq_twoTorsionPoint_iff hB h, u_some, div_eq_zero_iff]
+  · rw [point_zero_zero, some_eq_twoTorsionPoint_iff hB h, u_some, div_eq_zero_iff]
     simp [hB, (Affine.Point.some_ne_zero h)]
 
 /-! ### Twists -/
@@ -192,11 +209,8 @@ noncomputable def rescaleEquiv : M.Point ≃+ M'.Point :=
 
 variable {M M' hA c hc hB}
 
-@[simp] theorem rescaleEquiv_zero : rescaleEquiv M M' hA c hc hB 0 = 0 :=
-  map_zero _
-
 /-- On the monic models, rescaling is `(x, y) ↦ (x / c², y / c³)`. -/
-theorem rescaleEquiv_some {x y : F} (h : (model M.A M.B).toAffine.Nonsingular x y) :
+private theorem rescaleEquiv_some {x y : F} (h : (model M.A M.B).toAffine.Nonsingular x y) :
     ∃ h', rescaleEquiv M M' hA c hc hB (.some x y h) = .some (x / c ^ 2) (y / c ^ 3) h' := by
   have key : ∀ {W : WeierstrassCurve.Affine F} {a b a' b' : F} (h : W.Nonsingular a b),
       a = a' → b = b' → ∃ h', (Affine.Point.some a b h : W.Point) = .some a' b' h' := by
@@ -208,16 +222,24 @@ theorem rescaleEquiv_some {x y : F} (h : (model M.A M.B).toAffine.Nonsingular x 
       (by simp [rescaleChange, VariableChange.inv_def, div_eq_mul_inv, mul_comm])
   · exact rescaleChange_smul M M' hA c hc hB
 
+/-- Rescaling in Montgomery coordinates: `(u, v) ↦ (u, c v)`. -/
+theorem rescaleEquiv_point [M.IsNonsingular] [M'.IsNonsingular] {u v : F} (h : M.Equation u v)
+    (h' : M'.Equation u (c * v)) : rescaleEquiv M M' hA c hc hB (M.point h) = M'.point h' := by
+  obtain ⟨_, e⟩ := rescaleEquiv_some (hA := hA) (hB := hB) (hc := hc)
+    (Affine.equation_iff_nonsingular.mp ((equation_model_iff IsNonsingular.B_ne_zero u v).mpr h))
+  rw [point, e, point, Affine.Point.some.injEq, ← hB]
+  constructor <;> field_simp
+
 theorem u_rescaleEquiv (P : M.Point) : Point.u (rescaleEquiv M M' hA c hc hB P) = P.u := by
   rcases P with _ | ⟨x, y, h⟩
-  · exact congrArg Point.u (rescaleEquiv_zero (hA := hA) (hB := hB))
+  · rw [show (Affine.Point.zero : M.Point) = 0 from rfl, map_zero]; simp
   · obtain ⟨h', e⟩ := rescaleEquiv_some (hA := hA) (hB := hB) (hc := hc) h
     rw [e, Point.u_some, Point.u_some, ← hB]
     field_simp
 
 theorem v_rescaleEquiv (P : M.Point) : Point.v (rescaleEquiv M M' hA c hc hB P) = c * P.v := by
   rcases P with _ | ⟨x, y, h⟩
-  · rw [show (Affine.Point.zero : M.Point) = 0 from rfl, rescaleEquiv_zero]; simp
+  · rw [show (Affine.Point.zero : M.Point) = 0 from rfl, map_zero]; simp
   · obtain ⟨h', e⟩ := rescaleEquiv_some (hA := hA) (hB := hB) (hc := hc) h
     rw [e, Point.v_some, Point.v_some, ← hB]
     field_simp
@@ -235,136 +257,95 @@ end Rescale
 
 /-! ### The 2-descent map `Q ↦ B u(Q)` modulo squares
 
-`B u = x` is the Weierstrass `x`-coordinate, and for three collinear affine points of the monic
-model `x₁ x₂ x₃` is the square of the intercept of the line (Vieta). So `B u` modulo squares is
-additive: the doubles, and the sums of points with `B u` a square, have `B u` a square. -/
+`B u = x` is the Weierstrass `x`-coordinate. For three affine points on a line `y = ℓ x + ν` of
+the monic model, `x₁ x₂ x₃ = ν²` (Vieta), and translating by `(0, 0)` gives `x(Q + T) x(Q) = B²`;
+so `B u` modulo squares is additive: the doubles, and the sums of points with `B u` a square, have
+`B u` a square. -/
 
 section Descent
 
 variable {M} [M.IsNonsingular] [DecidableEq F]
 
 omit [DecidableEq F] in
-private theorem B_mul_u_some {x y : F} (h : (model M.A M.B).toAffine.Nonsingular x y) :
-    M.B * Point.u (M := M) (.some x y h) = x :=
-  mul_div_cancel₀ x IsNonsingular.B_ne_zero
+private theorem B_mul_u (P : M.Point) : M.B * P.u = P.xCoord := by
+  rcases P with _ | ⟨x, y, h⟩
+  · simp [← Affine.Point.zero_def]
+  · rw [Point.u_some, Affine.Point.xCoord_some, mul_div_cancel₀ x IsNonsingular.B_ne_zero]
 
 omit [M.IsNonsingular] [DecidableEq F] in
-private theorem equation_iff' {x y : F} :
-    (model M.A M.B).toAffine.Equation x y ↔ y ^ 2 = x ^ 3 + M.A * M.B * x ^ 2 + M.B ^ 2 * x := by
-  rw [Affine.equation_iff]; simp
+private theorem polynomialY_zero_zero : (model M.A M.B).toAffine.polynomialY.evalEval 0 0 = 0 := by
+  simp [Affine.evalEval_polynomialY]
 
-omit [M.IsNonsingular] [DecidableEq F] in
-private theorem negY_eq (x y : F) : (model M.A M.B).toAffine.negY x y = -y := by
-  simp [Affine.negY]
-
-omit [M.IsNonsingular] [DecidableEq F] in
-private theorem addX_eq (x₁ x₂ ℓ : F) :
-    (model M.A M.B).toAffine.addX x₁ x₂ ℓ = ℓ ^ 2 - M.A * M.B - x₁ - x₂ := by
-  simp [Affine.addX]
-
-omit [M.IsNonsingular] in
-/-- Vieta: `x₁ x₂ x₃ = (y₁ - ℓ x₁)²` for the third point `x₃` of the line through two affine
-points. -/
-private theorem x_mul_x_mul_addX {x₁ y₁ x₂ y₂ : F}
-    (h₁ : (model M.A M.B).toAffine.Equation x₁ y₁) (h₂ : (model M.A M.B).toAffine.Equation x₂ y₂)
-    (hxy : ¬(x₁ = x₂ ∧ y₁ = (model M.A M.B).toAffine.negY x₂ y₂)) :
-    x₁ * x₂ * (model M.A M.B).toAffine.addX x₁ x₂ ((model M.A M.B).toAffine.slope x₁ x₂ y₁ y₂) =
-      (y₁ - (model M.A M.B).toAffine.slope x₁ x₂ y₁ y₂ * x₁) ^ 2 := by
-  have e₁ := equation_iff'.mp h₁
-  have e₂ := equation_iff'.mp h₂
-  set ℓ := (model M.A M.B).toAffine.slope x₁ x₂ y₁ y₂ with hℓ
-  rw [addX_eq]
-  by_cases hx : x₁ = x₂
-  · have hy : y₁ = y₂ := Affine.Y_eq_of_Y_ne h₁ h₂ hx fun h => hxy ⟨hx, h⟩
-    subst hx hy
-    have hy' : y₁ - (model M.A M.B).toAffine.negY x₁ y₁ ≠ 0 :=
-      sub_ne_zero.mpr fun h => hxy ⟨rfl, h⟩
-    have hl : ℓ * (2 * y₁) = 3 * x₁ ^ 2 + 2 * (M.A * M.B) * x₁ + M.B ^ 2 := by
-      rw [hℓ, Affine.slope_of_Y_ne rfl fun h => hxy ⟨rfl, h⟩, div_mul_eq_mul_div,
-        div_eq_iff hy', negY_eq]
-      simp only [model_a₁, model_a₂, model_a₄, zero_mul, sub_zero]
-      ring
-    linear_combination x₁ * hl - e₁
-  · have hl : ℓ * (x₁ - x₂) = y₁ - y₂ := by
-      rw [hℓ, Affine.slope_of_X_ne hx, div_mul_cancel₀ _ (sub_ne_zero.mpr hx)]
-    apply mul_right_cancel₀ (sub_ne_zero.mpr hx)
-    linear_combination (-x₁ ^ 2 * ℓ + x₁ * x₂ * ℓ + x₁ * y₁ + x₁ * y₂) * hl + x₂ * e₁ - x₁ * e₂
-
-omit [M.IsNonsingular] in
-/-- Adding `(0, 0)` to an affine point `(x, y)` with `x ≠ 0` gives `x₃ = B² / x`. -/
-private theorem x_mul_addX_zero {x y : F} (h : (model M.A M.B).toAffine.Equation x y)
-    (hx : x ≠ 0) :
-    x * (model M.A M.B).toAffine.addX 0 x ((model M.A M.B).toAffine.slope 0 x 0 y) = M.B ^ 2 := by
-  have e := equation_iff'.mp h
-  set ℓ := (model M.A M.B).toAffine.slope 0 x 0 y with hℓ
-  have hl : ℓ * (0 - x) = 0 - y := by
-    rw [hℓ, Affine.slope_of_X_ne (Ne.symm hx), div_mul_cancel₀ _ (sub_ne_zero.mpr (Ne.symm hx))]
-  rw [addX_eq]
-  apply mul_right_cancel₀ hx
-  linear_combination (-x * ℓ - y) * hl + e
-
-omit [M.IsNonsingular] [DecidableEq F] in
-private theorem y_eq_zero_of_x_eq_zero {x y : F} (h : (model M.A M.B).toAffine.Equation x y)
-    (hx : x = 0) : y = 0 := by
-  have e := equation_iff'.mp h
-  subst hx
-  exact pow_eq_zero_iff (n := 2) two_ne_zero |>.mp (by linear_combination e)
+/-- Translating by `T = (0, 0)` keeps `x` a square: `x(Q + T) x(Q) = B²`. -/
+private theorem isSquare_xCoord_add_twoTorsionPoint {Q : M.Point} (hQ : IsSquare Q.xCoord) :
+    IsSquare (Q + twoTorsionPoint M.A IsNonsingular.B_ne_zero).xCoord := by
+  have hB : M.B ≠ 0 := IsNonsingular.B_ne_zero
+  rcases Q with _ | ⟨x, y, h⟩
+  · simp [← Affine.Point.zero_def, twoTorsionPoint_def]
+  by_cases hx : x = 0
+  · rw [(some_eq_twoTorsionPoint_iff hB h).mpr hx, twoTorsionPoint_add_self]
+    exact ⟨0, by simp⟩
+  obtain ⟨r, hr⟩ := hQ
+  rw [Affine.Point.xCoord_some] at hr
+  have key := Affine.Point.xCoord_add_sub_mul_sub
+    ((nonsingular_model_zero_zero M.A M.B).mpr (pow_ne_zero 2 hB)) polynomialY_zero_zero h hx
+  rw [← twoTorsionPoint_def M.A hB] at key
+  simp only [sub_zero, Affine.evalEval_polynomialX, model_a₁, model_a₂, model_a₄] at key
+  have hr0 : r ≠ 0 := by rintro rfl; exact hx (by simpa using hr)
+  exact ⟨M.B / r, by
+    rw [div_mul_div_comm, eq_div_iff (mul_ne_zero hr0 hr0), ← hr]; linear_combination key⟩
 
 /-- `B u(2 Q)` is a square: the doubles lie in the kernel of the 2-descent map. -/
 theorem isSquare_B_mul_u_two_nsmul (Q : M.Point) : IsSquare (M.B * (2 • Q).u) := by
+  rw [B_mul_u, two_nsmul]
   rcases Q with _ | ⟨x, y, h⟩
-  · rw [← Affine.Point.zero_def, smul_zero, Point.u_zero, mul_zero]
-    exact .zero
-  rw [two_nsmul]
-  by_cases hy : y = (model M.A M.B).toAffine.negY x y
-  · rw [Affine.Point.add_self_of_Y_eq hy, Point.u_zero, mul_zero]
-    exact .zero
-  have hxy : ¬(x = x ∧ y = (model M.A M.B).toAffine.negY x y) := fun h => hy h.2
-  have hx : x ≠ 0 := fun hx => hy (by
-    rw [negY_eq, y_eq_zero_of_x_eq_zero h.1 hx, neg_zero])
-  rw [Affine.Point.add_some hxy, B_mul_u_some]
-  have key := x_mul_x_mul_addX h.1 h.1 hxy
-  rw [show (model M.A M.B).toAffine.addX x x _ = ((y - (model M.A M.B).toAffine.slope x x y y * x)
-    / x) ^ 2 by rw [div_pow, eq_div_iff (pow_ne_zero 2 hx)]; linear_combination key]
-  exact .sq _
+  · exact ⟨0, by simp [← Affine.Point.zero_def]⟩
+  by_cases hy : (model M.A M.B).toAffine.polynomialY.evalEval x y = 0
+  · rw [(Affine.Point.some_add_self_eq_zero_iff h).2 hy]
+    exact ⟨0, by simp⟩
+  have key := Affine.Point.xCoord_add_self_sub_mul_sq
+    ((nonsingular_model_zero_zero M.A M.B).mpr (pow_ne_zero 2 IsNonsingular.B_ne_zero)).1
+    polynomialY_zero_zero h hy
+  rw [sub_zero] at key
+  exact ⟨(x ^ 2 + (model M.A M.B).toAffine.polynomialX.evalEval 0 0) /
+    (model M.A M.B).toAffine.polynomialY.evalEval x y, by
+    rw [div_mul_div_comm, eq_div_iff (mul_ne_zero hy hy)]; linear_combination key⟩
 
 /-- The 2-descent kernel is closed under addition: if `B u(Q₁)` and `B u(Q₂)` are squares then
 so is `B u(Q₁ + Q₂)`. -/
 theorem isSquare_B_mul_u_add {Q₁ Q₂ : M.Point} (hQ₁ : IsSquare (M.B * Q₁.u))
     (hQ₂ : IsSquare (M.B * Q₂.u)) : IsSquare (M.B * (Q₁ + Q₂).u) := by
-  wlog hQ : M.B * Q₁.u = 0 ∨ M.B * Q₂.u ≠ 0 generalizing Q₁ Q₂ with H
-  · rw [add_comm]; exact H hQ₂ hQ₁ (by tauto)
+  have hB : M.B ≠ 0 := IsNonsingular.B_ne_zero
+  rw [B_mul_u] at hQ₁ hQ₂ ⊢
   rcases Q₁ with _ | ⟨x₁, y₁, h₁⟩
   · rwa [← Affine.Point.zero_def, zero_add]
   rcases Q₂ with _ | ⟨x₂, y₂, h₂⟩
   · rwa [← Affine.Point.zero_def, add_zero]
-  simp only [B_mul_u_some] at hQ₁ hQ₂ hQ
-  by_cases hxy : x₁ = x₂ ∧ y₁ = (model M.A M.B).toAffine.negY x₂ y₂
-  · rw [Affine.Point.add_of_Y_eq hxy.1 hxy.2, Point.u_zero, mul_zero]
-    exact .zero
-  rw [Affine.Point.add_some hxy, B_mul_u_some]
   by_cases hx₁ : x₁ = 0
-  · have hx₂ : x₂ ≠ 0 := fun h => hxy ⟨hx₁.trans h.symm, by
-      rw [negY_eq, y_eq_zero_of_x_eq_zero h₁.1 hx₁, y_eq_zero_of_x_eq_zero h₂.1 h, neg_zero]⟩
-    obtain rfl := hx₁
-    obtain rfl := y_eq_zero_of_x_eq_zero h₁.1 rfl
-    obtain ⟨r, hr⟩ := hQ₂
-    have hr0 : r ≠ 0 := fun h => hx₂ (by rw [hr, h, mul_zero])
-    have key := x_mul_addX_zero h₂.1 hx₂
-    rw [show (model M.A M.B).toAffine.addX 0 x₂ _ = (M.B / r) ^ 2 by
-      rw [div_pow, eq_div_iff (pow_ne_zero 2 hr0)]; linear_combination key - _ * hr]
-    exact .sq _
+  · rw [(some_eq_twoTorsionPoint_iff hB h₁).mpr hx₁, add_comm]
+    exact isSquare_xCoord_add_twoTorsionPoint hQ₂
+  by_cases hx₂ : x₂ = 0
+  · rw [(some_eq_twoTorsionPoint_iff hB h₂).mpr hx₂]
+    exact isSquare_xCoord_add_twoTorsionPoint hQ₁
+  set S := Affine.Point.some x₁ y₁ h₁ + .some x₂ y₂ h₂
+  rw [← Affine.Point.xCoord_neg]
+  rcases hS : -S with _ | ⟨x₃, y₃, h₃⟩
+  · exact ⟨0, by simp [← Affine.Point.zero_def]⟩
+  obtain ⟨ℓ, ν, -, -, -, hW⟩ := (Affine.Point.some_add_some_add_some_eq_zero_iff h₁ h₂ h₃).1
+    (by rw [← hS]; exact add_neg_cancel S)
+  have key : ν ^ 2 = x₁ * x₂ * x₃ := by
+    simpa [Affine.polynomial] using congrArg (Polynomial.eval 0) hW
   obtain ⟨r₁, hr₁⟩ := hQ₁
   obtain ⟨r₂, hr₂⟩ := hQ₂
-  have h0 : r₁ * r₂ ≠ 0 := mul_ne_zero (fun h => hx₁ (by rw [hr₁, h, mul_zero]))
-    (fun h => hQ.resolve_left hx₁ (by rw [hr₂, h, mul_zero]))
-  have key := x_mul_x_mul_addX h₁.1 h₂.1 hxy
-  set ℓ := (model M.A M.B).toAffine.slope x₁ x₂ y₁ y₂
-  have hr : (r₁ * r₂) ^ 2 = x₁ * x₂ := by rw [hr₁, hr₂]; ring
-  rw [show (model M.A M.B).toAffine.addX x₁ x₂ ℓ = ((y₁ - ℓ * x₁) / (r₁ * r₂)) ^ 2 by
-      rw [div_pow, eq_div_iff (pow_ne_zero 2 h0), hr]
-      linear_combination key]
-  exact .sq _
+  simp only [Affine.Point.xCoord_some] at hr₁ hr₂ ⊢
+  have h0 : r₁ * r₂ ≠ 0 := by
+    rintro h
+    rcases mul_eq_zero.mp h with rfl | rfl
+    · exact hx₁ (by simpa using hr₁)
+    · exact hx₂ (by simpa using hr₂)
+  exact ⟨ν / (r₁ * r₂), by
+    rw [div_mul_div_comm, eq_div_iff (mul_ne_zero h0 h0)]
+    linear_combination -key - x₃ * r₂ * r₂ * hr₁ - x₃ * x₁ * hr₂⟩
 
 end Descent
 

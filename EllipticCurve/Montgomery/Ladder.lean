@@ -190,7 +190,8 @@ private theorem ladderBits_eq_u_nsmul [DecidableEq F] {Q : M.Point} (hu : Q.u �
   have h4 := four_ne_zero_of_isNonsingular M
   have hND : 4 * (M.a24 + 1) = (M.A + 2) * 1 := by rw [a24]; field_simp; ring
   have hQ : Q ≠ 0 := fun h => hu (h ▸ Point.u_zero)
-  have hQT : Q ≠ twoTorsionPoint M.A hB := fun h => hu (Point.u_eq_zero_iff.mpr (.inr h))
+  have hQT : Q ≠ twoTorsionPoint M.A hB := fun h =>
+    hu (Point.u_eq_zero_iff.mpr (.inr (h.trans M.point_zero_zero.symm)))
   obtain ⟨hU, hcross, -⟩ := (RFC7748.ladderRel_foldl M.a24 Q.u bs).coordinates h2 hB
     one_ne_zero hND (by simp [Pair.ne_zero_iff]) (cross_coordinates hQ) hQ hQT
   exact (u_eq_div_of_cross hU hcross).symm

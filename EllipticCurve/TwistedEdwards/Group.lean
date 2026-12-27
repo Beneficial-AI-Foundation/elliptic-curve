@@ -533,6 +533,15 @@ private theorem toMontgomeryEquiv_symm_apply (S : E.toMontgomery.Point) :
   · simp [hx]
   · field_simp
 
+/-- `(0, -1)` goes to the point `(0, 0)` of order two. -/
+theorem toMontgomeryEquiv_of_y_eq_neg_one {P : E.Point} (h : P.y = -1) :
+    E.toMontgomeryEquiv P = E.toMontgomery.point E.toMontgomery.equation_zero_zero := by
+  have hP : P ≠ 0 := fun h0 => IsComplete.two_ne_zero E <| by
+    rw [eq_zero_iff_y_eq_one.mp h0] at h; linear_combination h
+  refine (MontgomeryModel.Point.u_eq_zero_iff.mp ?_).resolve_left
+    ((map_ne_zero_iff _ E.toMontgomeryEquiv.injective).mpr hP)
+  rw [u_toMontgomeryEquiv, h, add_neg_cancel, zero_div]
+
 @[simp] theorem toMontgomeryEquiv_symm_x (Q : E.toMontgomery.Point) :
     (E.toMontgomeryEquiv.symm Q).x = Q.u / Q.v := by
   rw [toMontgomeryEquiv_symm_apply]
