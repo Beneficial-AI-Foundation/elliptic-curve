@@ -45,14 +45,14 @@ theorem exists_point_with_u_iff (u : F) :
     rcases Point.cases P with rfl | ⟨h, -⟩
     · exact Or.inl Point.u_zero
     · refine Or.inr ⟨P.v, ?_⟩
-      rw [Equation] at h
+      rw [Equation, rhs] at h
       rw [rhs, div_eq_iff hB]
       linear_combination -h
   · rintro (rfl | ⟨r, hr⟩)
     · exact ⟨0, Point.u_zero⟩
     · have h : M.Equation u r := by
         rw [rhs, div_eq_iff hB] at hr
-        rw [Equation]
+        rw [Equation, rhs]
         linear_combination -hr
       exact ⟨M.point h, u_point h⟩
 
@@ -112,7 +112,7 @@ omit [DecidableEq F] in
 theorem v_eq_zero_of_u_eq_zero {Q : M.Point} (h : Q.u = 0) : Q.v = 0 := by
   rcases Point.cases Q with rfl | ⟨hQ, -⟩
   · rfl
-  · rw [Equation, h] at hQ
+  · rw [Equation, rhs, h] at hQ
     have hB : M.B ≠ 0 := IsNonsingular.B_ne_zero
     exact pow_eq_zero_iff two_ne_zero |>.mp
       ((mul_eq_zero.mp (by linear_combination hQ : M.B * Q.v ^ 2 = 0)).resolve_left hB)
@@ -162,7 +162,7 @@ theorem u_nsmul_eq_u_nsmul_twist {c : F} (hc : ¬ IsSquare c) [(M.twist c).IsNon
   · exact absurd Point.u_zero hu
   rcases Point.cases Q with rfl | ⟨hQ, -⟩
   · exact absurd (h.trans Point.u_zero) hu
-  rw [Equation] at hP hQ
+  rw [Equation, rhs] at hP hQ
   rw [twist_A, twist_B, ← h] at hQ
   by_cases hv : P.v = 0
   · have hw : Q.v = 0 := by

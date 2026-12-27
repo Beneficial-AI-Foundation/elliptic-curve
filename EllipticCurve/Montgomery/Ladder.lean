@@ -280,7 +280,8 @@ theorem ladderBits_eq_u_nsmul (Q : M.Point) (bs : List Bool) :
       rw [show (4 : F) = 2 * 2 by norm_num]; exact mul_ne_zero h2 h2
     rw [a24]; field_simp; ring
   have hQ0 : Q ≠ 0 := fun h => hu (h ▸ Point.u_zero)
-  have hQT : Q ≠ twoTorsionPoint M.A hB := fun h => hu (Point.u_eq_zero_iff.mpr (.inr h))
+  have hQT : Q ≠ twoTorsionPoint M.A hB := fun h =>
+    hu (Point.u_eq_zero_iff.mpr (.inr (h.trans M.point_zero_zero.symm)))
   obtain ⟨x, y, hxy, rfl⟩ : ∃ x y h, Q = .some x y h := by
     rcases Q with _ | ⟨x, y, hh⟩
     · exact absurd rfl hQ0
