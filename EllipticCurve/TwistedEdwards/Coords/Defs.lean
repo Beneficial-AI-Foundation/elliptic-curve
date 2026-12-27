@@ -149,7 +149,7 @@ theorem toPoint_of_not_onCurve {P : E.Extended} (h : ¬ P.OnCurve) :
   simp [toPoint, h]
 
 /-- Off the curve of a complete model, `toPoint` is `0`. -/
-theorem toPoint_eq_zero_of_not_onCurve [E.IsComplete] [DecidableEq F] {P : E.Extended}
+theorem toPoint_eq_zero_of_not_onCurve [E.IsComplete] {P : E.Extended}
     (h : ¬ P.OnCurve) :
     P.toPoint = 0 := by
   rw [toPoint_of_not_onCurve h, zero_eq_mk]
@@ -227,7 +227,7 @@ theorem toPoint_of_not_onCurve {P : E.Projective} (h : ¬ P.OnCurve) :
   simp [toPoint, h]
 
 /-- Off the curve of a complete model, `toPoint` is `0`. -/
-theorem toPoint_eq_zero_of_not_onCurve [E.IsComplete] [DecidableEq F] {P : E.Projective}
+theorem toPoint_eq_zero_of_not_onCurve [E.IsComplete] {P : E.Projective}
     (h : ¬ P.OnCurve) :
     P.toPoint = 0 := by
   rw [toPoint_of_not_onCurve h, zero_eq_mk]
@@ -305,7 +305,7 @@ theorem toPoint_of_not_onCurve {P : E.Completed} (h : ¬ P.OnCurve) :
   simp [toPoint, h]
 
 /-- Off the curve of a complete model, `toPoint` is `0`. -/
-theorem toPoint_eq_zero_of_not_onCurve [E.IsComplete] [DecidableEq F] {P : E.Completed}
+theorem toPoint_eq_zero_of_not_onCurve [E.IsComplete] {P : E.Completed}
     (h : ¬ P.OnCurve) :
     P.toPoint = 0 := by
   rw [toPoint_of_not_onCurve h, zero_eq_mk]

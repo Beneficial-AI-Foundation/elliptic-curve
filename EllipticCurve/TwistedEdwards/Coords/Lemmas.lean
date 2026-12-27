@@ -62,7 +62,7 @@ theorem onCurve_identity : (identity : E.Extended).OnCurve :=
   ⟨one_ne_zero, by simp [identity], by simpa [identity] using E.equation_zero_one⟩
 
 /-- The identity `(0 : 1 : 1 : 0)` represents `0`. -/
-theorem toPoint_identity [E.IsComplete] [DecidableEq F] :
+theorem toPoint_identity [E.IsComplete] :
     (identity : E.Extended).toPoint = 0 :=
   Point.ext (by rw [toPoint_x onCurve_identity, zero_x]; simp [identity])
     (by rw [toPoint_y onCurve_identity, zero_y]; simp [identity])
@@ -73,7 +73,7 @@ theorem onCurve_neg (h : P.OnCurve) : P.neg.OnCurve :=
     by simpa only [neg, neg_div] using equation_neg h.2.2⟩
 
 /-- Negation in coordinates is negation of the represented point. -/
-theorem toPoint_neg [E.IsComplete] [DecidableEq F] (h : P.OnCurve) :
+theorem toPoint_neg [E.IsComplete] (h : P.OnCurve) :
     P.neg.toPoint = -P.toPoint :=
   Point.ext (by rw [toPoint_x (onCurve_neg h), neg_x, toPoint_x h]; exact neg_div _ _)
     (by rw [toPoint_y (onCurve_neg h), neg_y, toPoint_y h]; rfl)
@@ -117,7 +117,7 @@ theorem onCurve_identity : (identity : E.Projective).OnCurve :=
   ⟨one_ne_zero, by simpa [identity] using E.equation_zero_one⟩
 
 /-- The identity `(0 : 1 : 1)` represents `0`. -/
-theorem toPoint_identity [E.IsComplete] [DecidableEq F] :
+theorem toPoint_identity [E.IsComplete] :
     (identity : E.Projective).toPoint = 0 :=
   Point.ext (by rw [toPoint_x onCurve_identity, zero_x]; simp [identity])
     (by rw [toPoint_y onCurve_identity, zero_y]; simp [identity])
@@ -127,7 +127,7 @@ theorem onCurve_neg (h : P.OnCurve) : P.neg.OnCurve :=
   ⟨h.1, by simpa only [neg, neg_div] using equation_neg h.2⟩
 
 /-- Negation in coordinates is negation of the represented point. -/
-theorem toPoint_neg [E.IsComplete] [DecidableEq F] (h : P.OnCurve) :
+theorem toPoint_neg [E.IsComplete] (h : P.OnCurve) :
     P.neg.toPoint = -P.toPoint :=
   Point.ext (by rw [toPoint_x (onCurve_neg h), neg_x, toPoint_x h]; exact neg_div _ _)
     (by rw [toPoint_y (onCurve_neg h), neg_y, toPoint_y h]; rfl)
@@ -172,7 +172,7 @@ theorem onCurve_identity : (identity : E.Completed).OnCurve :=
   ⟨one_ne_zero, one_ne_zero, by simpa [identity] using E.equation_zero_one⟩
 
 /-- The identity `((0 : 1), (1 : 1))` represents `0`. -/
-theorem toPoint_identity [E.IsComplete] [DecidableEq F] :
+theorem toPoint_identity [E.IsComplete] :
     (identity : E.Completed).toPoint = 0 :=
   Point.ext (by rw [toPoint_x onCurve_identity, zero_x]; simp [identity])
     (by rw [toPoint_y onCurve_identity, zero_y]; simp [identity])
@@ -182,7 +182,7 @@ theorem onCurve_neg (h : P.OnCurve) : P.neg.OnCurve :=
   ⟨h.1, h.2.1, by simpa only [neg, neg_div] using equation_neg h.2.2⟩
 
 /-- Negation in coordinates is negation of the represented point. -/
-theorem toPoint_neg [E.IsComplete] [DecidableEq F] (h : P.OnCurve) :
+theorem toPoint_neg [E.IsComplete] (h : P.OnCurve) :
     P.neg.toPoint = -P.toPoint :=
   Point.ext (by rw [toPoint_x (onCurve_neg h), neg_x, toPoint_x h]; exact neg_div _ _)
     (by rw [toPoint_y (onCurve_neg h), neg_y, toPoint_y h]; rfl)

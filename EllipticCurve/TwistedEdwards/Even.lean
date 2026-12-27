@@ -35,7 +35,7 @@ universe u
 
 namespace TwistedEdwardsModel
 
-variable {F : Type u} [Field F] {E : TwistedEdwardsModel F} [E.IsComplete] [DecidableEq F]
+variable {F : Type u} [Field F] {E : TwistedEdwardsModel F} [E.IsComplete]
 
 /-! ### The 4-torsion in coordinates -/
 
@@ -65,7 +65,7 @@ so the kernel of the descent map `Q ↦ B u(Q)` modulo squares of `E.toMontgomer
 
 /-- The descent class of a point, on the Montgomery side and on the Edwards side:
 `B u(Q)` is a square iff `(a - d)(1 - y²)` is. -/
-theorem isSquare_toMontgomery_B_mul_u_iff (P : E.Point) :
+private theorem isSquare_toMontgomery_B_mul_u_iff [DecidableEq F] (P : E.Point) :
     IsSquare (E.toMontgomery.B * (E.toMontgomeryEquiv P).u) ↔
       IsSquare ((E.a - E.d) * (1 - P.y ^ 2)) := by
   have had : E.a - E.d ≠ 0 := sub_ne_zero.mpr E.a_ne_d
@@ -93,6 +93,7 @@ def descent : AddSubgroup E.Point where
     rw [zero_y]
     norm_num
   add_mem' {P Q} hP hQ := by
+    classical
     change IsSquare ((E.a - E.d) * (1 - (P + Q).y ^ 2))
     rw [← isSquare_toMontgomery_B_mul_u_iff, map_add]
     exact MontgomeryModel.isSquare_B_mul_u_add
@@ -111,6 +112,7 @@ theorem mem_descent {P : E.Point} : P ∈ E.descent ↔ IsSquare ((E.a - E.d) * 
 
 /-- Doubles lie in the 2-descent subgroup. -/
 theorem two_nsmul_mem_descent (P : E.Point) : 2 • P ∈ E.descent := by
+  classical
   rw [mem_descent, ← isSquare_toMontgomery_B_mul_u_iff, map_nsmul]
   exact MontgomeryModel.isSquare_B_mul_u_two_nsmul _
 

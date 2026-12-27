@@ -305,6 +305,8 @@ private theorem ofMontgomery_add_zero (P : E.Point) :
       equation_addX_addY _ _⟩ = P := by
   ext <;> simp [addX, addY, addDen₁, addDen₂]
 
+section
+
 variable [DecidableEq F]
 
 omit [E.IsComplete] in
@@ -377,25 +379,14 @@ private theorem ofMontgomery_add (S T : E.toMontgomery.Point) :
   · rw [add_comm, ofMontgomery_some_add_some h₂ h₁ fun _ => (not_imp.mp hY).1]
     ext <;> simp only [addX_comm, addY_comm]
 
+end
+
 /-! ### The group -/
 
 /-- The group law on the points of a complete `E`, transported from its Montgomery model. It is
 the addition formula (`add_x`, `add_y`). -/
-noncomputable instance instAddCommGroupPoint : AddCommGroup E.Point :=
-  (equivMontgomery (E := E)).addCommGroup
-
-variable (E) in
-/-- The points of `E` are the points of its Montgomery model, as groups:
-`(x, y) ↦ (u, v) = ((1 + y) / (1 - y), u / x)`, `(0, 1) ↦ ∞` (`u_toMontgomeryEquiv`,
-`v_toMontgomeryEquiv`, `toMontgomeryEquiv_of_y_eq_one`). -/
-noncomputable def toMontgomeryEquiv : E.Point ≃+ E.toMontgomery.Point :=
-  (equivMontgomery (E := E)).addEquiv
-
-private theorem toMontgomeryEquiv_apply (P : E.Point) :
-    E.toMontgomeryEquiv P = toMontgomeryFun P := rfl
-
-private theorem toMontgomeryEquiv_symm_apply (S : E.toMontgomery.Point) :
-    E.toMontgomeryEquiv.symm S = ofMontgomery S := rfl
+noncomputable instance instAddCommGroupPoint : AddCommGroup E.Point := by
+  classical exact (equivMontgomery (E := E)).addCommGroup
 
 /-! ### The group law in coordinates -/
 
@@ -403,6 +394,7 @@ private theorem toMontgomeryEquiv_symm_apply (S : E.toMontgomery.Point) :
 `((x₁ y₂ + x₂ y₁) / (1 + d x₁ x₂ y₁ y₂), (y₁ y₂ - a x₁ x₂) / (1 - d x₁ x₂ y₁ y₂))`. -/
 theorem add_eq_mk (P Q : E.Point) :
     P + Q = ⟨addX P Q, addY P Q, equation_addX_addY P Q⟩ := by
+  classical
   rw [Equiv.add_def]
   change ofMontgomery (toMontgomeryFun P + toMontgomeryFun Q) = _
   rw [ofMontgomery_add, ofMontgomery_toMontgomeryFun, ofMontgomery_toMontgomeryFun]
@@ -446,6 +438,26 @@ theorem two_nsmul_eq_zero_iff (P : E.Point) : 2 • P = 0 ↔ P.x = 0 := by
     eq_neg_iff_add_eq_zero, ← two_mul, mul_eq_zero, or_iff_right (IsComplete.two_ne_zero E)]
 
 /-! ### The isomorphism with the Montgomery model -/
+
+variable [DecidableEq F]
+
+variable (E) in
+/-- The points of `E` are the points of its Montgomery model, as groups:
+`(x, y) ↦ (u, v) = ((1 + y) / (1 - y), u / x)`, `(0, 1) ↦ ∞` (`u_toMontgomeryEquiv`,
+`v_toMontgomeryEquiv`, `toMontgomeryEquiv_of_y_eq_one`). -/
+noncomputable def toMontgomeryEquiv : E.Point ≃+ E.toMontgomery.Point where
+  toEquiv := equivMontgomery
+  map_add' P Q := by
+    obtain rfl : ‹DecidableEq F› = fun a b => Classical.propDecidable (a = b) :=
+      Subsingleton.elim _ _
+    exact equivMontgomery.apply_symm_apply _
+
+private theorem toMontgomeryEquiv_apply (P : E.Point) :
+    E.toMontgomeryEquiv P = toMontgomeryFun P := rfl
+
+private theorem toMontgomeryEquiv_symm_apply (S : E.toMontgomery.Point) :
+    E.toMontgomeryEquiv.symm S = ofMontgomery S := rfl
+
 
 theorem u_toMontgomeryEquiv (P : E.Point) :
     (E.toMontgomeryEquiv P).u = (1 + P.y) / (1 - P.y) := by
