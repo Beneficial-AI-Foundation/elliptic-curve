@@ -15,13 +15,13 @@ Checks by kernel `decide`, exhaustive over small prime fields, against independe
   over `𝔽₁₁`) against brute-force multiples for the chord-and-tangent law, on every point of
   `(10, 1)` and of its twist `(10, 2)` by the non-square `2`: for all scalars (`k % 2⁴` beyond
   `2⁴`), and over bit sequences (`ladderBitsXZ`).
-* **RFC 7748 §5.2**: two X25519 test vectors, over `ZMod (2²⁵⁵ - 19)` (a commutative ring is
-  enough for the projective ladder), with the RFC's decoded scalars and `u`-coordinates.
+* **RFC 7748 §5.2 and §6.1**: two X25519 test vectors, over `ZMod (2²⁵⁵ - 19)` (a commutative
+  ring is enough for the projective ladder), with the RFC's decoded scalars and `u`-coordinates.
 * **Twisted Edwards coordinates** on `x² + y² = 1 + 8 x² y²` over `𝔽₁₁` (`a = 1`) and on
   `-x² + y² = 1 + 2 x² y²` over `𝔽₁₃` (`a = -1`): the extended addition, doubling and scalar
   multiplication and the projective doubling agree with the affine formula; negation, the
-  conversions and projective equality represent the expected points; `OnCurve`, `ProjEq` and
-  `IsZero` are decided by the kernel, without division, both ways. -/
+  identities, the conversions and projective equality represent the expected points; `OnCurve`
+  and `ProjEq` are decided by the kernel, without division, both ways. -/
 
 @[expose] public section
 
@@ -117,7 +117,7 @@ example : ∀ B ∈ [(1 : ZMod 11), 2], ∀ P ∈ ptsB B, ∀ k ∈ List.range 3
     ladderBitsU bs (uOf P) = uOf (nsmulB B P (Nat.ofDigits 2 (bs.reverse.map Bool.toNat))) := by
   decide +kernel
 
-/-! ### RFC 7748 §5.2 -/
+/-! ### RFC 7748 §5.2 and §6.1 -/
 
 /-- The prime `2²⁵⁵ - 19` of Curve25519. -/
 def p25519 : ℕ := 2 ^ 255 - 19
@@ -165,12 +165,9 @@ def nsmulE (P : ZMod 11 × ZMod 11) : ℕ → ZMod 11 × ZMod 11
   | 0 => (0, 1)
   | n + 1 => add (nsmulE P n) P
 
-/-- The maps from affine points are the coordinates `(x : y : 1 : x y)`, `(x : y : 1)`,
-`((x : 1), (y : 1))`. -/
-example (P : E.Point) :
-    P.toExtended = toExt (P.x, P.y) ∧ P.toProjective = ⟨P.x, P.y, 1⟩ ∧
-      P.toCompleted = ⟨P.x, P.y, 1, 1⟩ :=
-  ⟨rfl, rfl, rfl⟩
+/-- The map from affine points is the coordinates `(x : y : 1 : x y)`. -/
+example (P : E.Point) : P.toExtended = toExt (P.x, P.y) :=
+  rfl
 
 /-- `OnCurve` holds exactly on the curve: every affine point is on it in each system, and tuples
 off the curve, with a zero denominator, or with `X Y ≠ Z T` are not. -/
@@ -192,10 +189,17 @@ example : ∀ P ∈ pts, ∀ n ∈ List.range 9,
       ofExt (TwistedEdwardsModel.Extended.nsmul n (toExt P)) = nsmulE P n := by
   decide +kernel
 
-/-- `IsZero` detects exactly the neutral element `(0, 1)`, and `8 • P = 0` (the group has
-order `8`). -/
-example : ∀ P ∈ pts, ((toExt P).IsZero ↔ P = (0, 1)) ∧
-    (TwistedEdwardsModel.Extended.nsmul 8 (toExt P)).IsZero := by
+/-- Projective equality with the identity detects exactly the neutral element `(0, 1)`, and
+`8 • P = 0` (the group has order `8`). -/
+example : ∀ P ∈ pts,
+    ((toExt P).toProjective.ProjEq TwistedEdwardsModel.Projective.identity ↔ P = (0, 1)) ∧
+    (TwistedEdwardsModel.Extended.nsmul 8 (toExt P)).toProjective.ProjEq
+      TwistedEdwardsModel.Projective.identity := by
+  decide +kernel
+
+/-- Doubling in extended coordinates (through projective coordinates) is on the curve and agrees
+with the affine formula. -/
+example : ∀ P ∈ pts, (toExt P).double.OnCurve ∧ ofExt (toExt P).double = add P P := by
   decide +kernel
 
 /-- Projective doubling ("dbl-2008-bbjlp", here with `a = 1`) is on the curve and agrees with the
@@ -206,37 +210,28 @@ example : ∀ P ∈ pts,
   decide +kernel
 
 /-- The conversions represent the same point: from completed (a doubling result) to extended and
-projective, and from projective to extended and completed. -/
+projective, and from projective to extended. -/
 example : ∀ P ∈ pts,
     let R := (⟨P.1, P.2, 1⟩ : E.Projective).double
     let S : E.Projective := ⟨2 * P.1, 2 * P.2, 2⟩
     R.toExtended.OnCurve ∧ ofExt R.toExtended = add P P ∧
     R.toProjective.OnCurve ∧ ofProj R.toProjective = add P P ∧
     S.toExtended.OnCurve ∧ ofExt S.toExtended = P ∧
-    S.toCompleted.OnCurve ∧ ofCompleted S.toCompleted = P ∧
-    (toExt P).toProjective.OnCurve ∧ ofProj (toExt P).toProjective = P ∧
-    (toExt P).toCompleted.OnCurve ∧ ofCompleted (toExt P).toCompleted = P := by
+    (toExt P).toProjective.OnCurve ∧ ofProj (toExt P).toProjective = P := by
   decide +kernel
 
-/-- Projective equality is equality of the represented points, in each system. -/
+/-- Projective equality is equality of the represented points. -/
 example : ∀ P ∈ pts, ∀ Q ∈ pts,
-    ((toExt P).ProjEq ⟨2 * Q.1, 2 * Q.2, 2, 4 * Q.1 * Q.2⟩ ↔ P = Q) ∧
-    ((⟨P.1, P.2, 1⟩ : E.Projective).ProjEq ⟨3 * Q.1, 3 * Q.2, 3⟩ ↔ P = Q) ∧
-    ((⟨P.1, P.2, 1, 1⟩ : E.Completed).ProjEq ⟨3 * Q.1, 5 * Q.2, 3, 5⟩ ↔ P = Q) := by
+    ((⟨P.1, P.2, 1⟩ : E.Projective).ProjEq ⟨3 * Q.1, 3 * Q.2, 3⟩ ↔ P = Q) := by
   decide +kernel
 
-/-- The identities are on the curve and represent `(0, 1)`; the negations represent `(-x, y)`. -/
+/-- The identities are on the curve and represent `(0, 1)`; extended negation represents
+`(-x, y)`. -/
 example : (TwistedEdwardsModel.Extended.identity : E.Extended).OnCurve ∧
     ofExt TwistedEdwardsModel.Extended.identity = (0, 1) ∧
     (TwistedEdwardsModel.Projective.identity : E.Projective).OnCurve ∧
     ofProj TwistedEdwardsModel.Projective.identity = (0, 1) ∧
-    (TwistedEdwardsModel.Completed.identity : E.Completed).OnCurve ∧
-    ofCompleted TwistedEdwardsModel.Completed.identity = (0, 1) ∧
-    ∀ P ∈ pts, (toExt P).neg.OnCurve ∧ ofExt (toExt P).neg = (-P.1, P.2) ∧
-      (⟨P.1, P.2, 1⟩ : E.Projective).neg.OnCurve ∧
-      ofProj (⟨P.1, P.2, 1⟩ : E.Projective).neg = (-P.1, P.2) ∧
-      (⟨P.1, P.2, 1, 1⟩ : E.Completed).neg.OnCurve ∧
-      ofCompleted (⟨P.1, P.2, 1, 1⟩ : E.Completed).neg = (-P.1, P.2) := by
+    ∀ P ∈ pts, (toExt P).neg.OnCurve ∧ ofExt (toExt P).neg = (-P.1, P.2) := by
   decide +kernel
 
 /-! ### Twisted Edwards coordinates, `a = -1` -/

@@ -4,11 +4,9 @@ public import EllipticCurve.Montgomery.Count
 public import EllipticCurve.Montgomery.Ladder
 public import EllipticCurve.Montgomery.XOnly
 public import EllipticCurve.TwistedEdwards.Basic
-public import EllipticCurve.TwistedEdwards.Coords.Defs
-public import EllipticCurve.TwistedEdwards.Coords.Lemmas
+public import EllipticCurve.TwistedEdwards.Coords
 public import EllipticCurve.TwistedEdwards.Even
-public import EllipticCurve.TwistedEdwards.Formulas.Defs
-public import EllipticCurve.TwistedEdwards.Formulas.Lemmas
+public import EllipticCurve.TwistedEdwards.Formulas
 public import EllipticCurve.TwistedEdwards.Group
 
 /-! # EllipticCurve: the curve models used in elliptic-curve cryptography
