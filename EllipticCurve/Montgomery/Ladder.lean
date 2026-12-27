@@ -6,29 +6,26 @@ Authors: BAIF
 module
 
 public import EllipticCurve.Montgomery.XOnly
-public import TauCeti.AlgebraicGeometry.EllipticCurve.Montgomery.Ladder.Relations
 public import Mathlib.Data.Nat.Digits.Defs
+import TauCeti.AlgebraicGeometry.EllipticCurve.Montgomery.Ladder.Relations
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring
 
 /-! # The Montgomery ladder of RFC 7748
 
-The x-only Montgomery ladder written as the pseudocode of RFC 7748 §5 (conditional swaps, bits
-from the top) on projective x-only points `XZ F`, Tau Ceti's raw pairs `(X : Z)`. The formulas
-are exposed so that the kernel can evaluate them, and only need a commutative ring; only `toU`
-and `M.a24` divide. They are parametrised by the constant `a24 = (A - 2) / 4` rather than by the
-model, so the ladder of a twist is the ladder of `M` (`ladder_twist`).
+`RFC7748.step` is the loop body of the pseudocode of RFC 7748 §5, with its variable names
+(`x_2` written `x₂`), and `RFC7748.ladderXZ` runs it over the bits of the scalar, most
+significant first, and returns `(x₂, z₂)`. These only need a commutative ring, so that the kernel
+can evaluate them. The ladder of a model `M` divides, `x₂ / z₂`, with `M.a24 = (A - 2) / 4`:
 
-Correctness reduces to Tau Ceti's binary ladder relation `TauCeti.Montgomery.LadderRel`: the RFC
-doubling is `double (a24 + 1) 1` and the RFC differential addition is `diffAdd` with the
-difference `(u : 1)` (`dbl_eq_double`, `add_eq_diffAdd`), and after the final swap the RFC state
-is a derivation of `LadderRel` (`ladderRel_ladderBitsXZ`). Tau Ceti's invariant then gives
+* `ladderBits_eq_xMul`, `ladder_eq_xMul`: it is the x-only scalar multiplication `M.xMul`;
+* `ladder_eq_u_nsmul`, `ladder_eq_u_nsmul_twist`: it maps `u(Q)` to `u(k • Q)` for `k < 2 ^ bits`
+  and `Q` a point of `M` or of a twist of `M`.
 
-* `ladder_eq_u_mod_nsmul`: the ladder over `bits` bits of `k` maps `u(Q)` to
-  `u((k % 2 ^ bits) • Q)`, on `M` and on its twists;
-* `ladder_eq_xMul`, `ladderBits_eq_xMul`: over a finite field it is the x-only scalar
-  multiplication `M.xMul c`. -/
+The proof identifies the RFC formulas with Tau Ceti's binary ladder relation
+`TauCeti.Montgomery.LadderRel`. The same projective doubling gives the `u`-coordinate doubling
+map `dblU` (`u_two_nsmul`, `xMul_two_pow`). -/
 
 public section
 
@@ -38,187 +35,86 @@ namespace MontgomeryModel
 
 open WeierstrassCurve TauCeti.Montgomery
 
-/-- A projective x-only point `(U : W)`: the `u`-coordinate `U / W`, with `W = 0` for the
-point at infinity. Tau Ceti's raw pair, with fields `x` and `z`. -/
-abbrev XZ (F : Type u) : Type u := Pair F
-
-instance XZ.instDecidableEq {F : Type u} [DecidableEq F] : DecidableEq (XZ F) := fun P Q =>
-  decidable_of_iff (P.x = Q.x ∧ P.z = Q.z) Pair.ext_iff.symm
-
-namespace XZ
-
-section Swap
+namespace RFC7748
 
 variable {F : Type u}
 
-/-- The conditional swap `cswap` of RFC 7748, on a pair of projective points. -/
-@[expose] def cswap (swap : Bool) (P Q : XZ F) : XZ F × XZ F :=
-  if swap then (Q, P) else (P, Q)
+/-- The conditional swap `cswap` of RFC 7748. -/
+@[expose] def cswap (swap : Bool) (a b : F) : F × F :=
+  if swap then (b, a) else (a, b)
 
-/-- The state of the Montgomery ladder: the RFC's `(x_2 : z_2)`, `(x_3 : z_3)` and the pending
-swap bit. -/
-structure LadderState (F : Type u) where
-  /-- `(x_2 : z_2)`. -/
-  R₀ : XZ F
-  /-- `(x_3 : z_3)`. -/
-  R₁ : XZ F
-  /-- The swap bit (the previous scalar bit). -/
+/-- The variables of the ladder loop of RFC 7748 §5. -/
+structure State (F : Type u) where
+  /-- `x₂`. -/
+  x₂ : F
+  /-- `z₂`. -/
+  z₂ : F
+  /-- `x₃`. -/
+  x₃ : F
+  /-- `z₃`. -/
+  z₃ : F
+  /-- `swap`. -/
   swap : Bool
 
-end Swap
+variable [CommRing F]
 
-section CommRing
-
-variable {F : Type u} [CommRing F]
-
-/-- x-only doubling, RFC 7748 §5: `A = U + W`, `AA = A²`, `B = U - W`, `BB = B²`,
-`E = AA - BB`, result `(AA · BB : E · (AA + a24 · E))`. -/
-@[expose] def dbl (a24 : F) (P : XZ F) : XZ F :=
-  let A := P.x + P.z
+/-- One iteration of the ladder loop of RFC 7748 §5, at the scalar bit `kₜ`, for the base
+coordinate `x₁ = u` and the constant `a24`. -/
+@[expose] def step (a24 x₁ : F) (s : State F) (kₜ : Bool) : State F :=
+  let swap := s.swap ^^ kₜ
+  let (x₂, x₃) := cswap swap s.x₂ s.x₃
+  let (z₂, z₃) := cswap swap s.z₂ s.z₃
+  let swap := kₜ
+  let A := x₂ + z₂
   let AA := A ^ 2
-  let B := P.x - P.z
+  let B := x₂ - z₂
   let BB := B ^ 2
   let E := AA - BB
-  ⟨AA * BB, E * (AA + a24 * E)⟩
-
-/-- x-only differential addition, RFC 7748 §5: for `P = (x₂ : z₂)`, `Q = (x₃ : z₃)` and the
-affine `u`-coordinate `u₁` of the difference, `A = x₂ + z₂`, `B = x₂ - z₂`, `C = x₃ + z₃`,
-`D = x₃ - z₃`, `DA = D · A`, `CB = C · B`, result `((DA + CB)² : u₁ · (DA - CB)²)`. -/
-@[expose] def add (P Q : XZ F) (u₁ : F) : XZ F :=
-  let A := P.x + P.z
-  let B := P.x - P.z
-  let C := Q.x + Q.z
-  let D := Q.x - Q.z
+  let C := x₃ + z₃
+  let D := x₃ - z₃
   let DA := D * A
   let CB := C * B
-  ⟨(DA + CB) ^ 2, u₁ * (DA - CB) ^ 2⟩
+  ⟨AA * BB, E * (AA + a24 * E), (DA + CB) ^ 2, x₁ * (DA - CB) ^ 2, swap⟩
 
-/-- One iteration of the RFC 7748 ladder at a bit `k_t` of the scalar: `swap ^= k_t`,
-`cswap`, `swap = k_t`, then `(x_2 : z_2) ← xDBL`, `(x_3 : z_3) ← xADD` with the base
-coordinate `x₁`. -/
-@[expose] def ladderStep (a24 x₁ : F) (s : LadderState F) (kt : Bool) : LadderState F :=
-  let R := cswap (s.swap ^^ kt) s.R₀ s.R₁
-  ⟨dbl a24 R.1, add R.1 R.2 x₁, kt⟩
-
-/-- The ladder loop over the bits `t - 1, …, 0` of `k`, from the top. Structural recursion on
-the bit index, so that the kernel can evaluate it. -/
-@[expose] def ladderLoop (a24 x₁ : F) (k : ℕ) : ℕ → LadderState F → LadderState F
-  | 0, s => s
-  | t + 1, s => ladderLoop a24 x₁ k t (ladderStep a24 x₁ s (k.testBit t))
-
-/-- The projective result `(x_2 : z_2)` of the RFC 7748 ladder over `bits` bits of `k` on the
-base coordinate `u`: start from `(1 : 0)`, `(u : 1)`, `swap = 0`, run the loop, and apply the
-final `cswap`. -/
-@[expose] def ladderXZ (a24 : F) (bits k : ℕ) (u : F) : XZ F :=
-  let s := ladderLoop a24 u k bits ⟨⟨1, 0⟩, ⟨u, 1⟩, false⟩
-  (cswap s.swap s.R₀ s.R₁).1
-
-/-- The projective result of the ladder over a sequence of bits `bs`, most significant first. -/
-@[expose] def ladderBitsXZ (a24 : F) (bs : List Bool) (u : F) : XZ F :=
-  let s := bs.foldl (ladderStep a24 u) ⟨⟨1, 0⟩, ⟨u, 1⟩, false⟩
-  (cswap s.swap s.R₀ s.R₁).1
-
-end CommRing
-
-section Field
-
-variable {F : Type u} [Field F]
-
-/-- The affine `u`-coordinate `U / W`, `0` at infinity. -/
-@[expose] def toU (P : XZ F) : F :=
-  P.x / P.z
-
-/-- The Montgomery ladder of RFC 7748 §5 on field elements: `x_2 / z_2` after `ladderXZ`, with
-`x / 0 = 0` (in `ZMod p` this is the RFC's `x_2 · z_2^(p - 2)`). -/
-@[expose] def ladder (a24 : F) (bits k : ℕ) (u : F) : F :=
-  (ladderXZ a24 bits k u).toU
-
-/-- The ladder over a sequence of bits, most significant first. -/
-@[expose] def ladderBits (a24 : F) (bs : List Bool) (u : F) : F :=
-  (ladderBitsXZ a24 bs u).toU
-
-end Field
+/-- The ladder of RFC 7748 §5 on `u` over the bits `bs` of the scalar, most significant first:
+from `x₂ = 1`, `z₂ = 0`, `x₃ = u`, `z₃ = 1`, `swap = 0`, run `step` on each bit, and return
+`(x₂, z₂)` after the final `cswap`. -/
+@[expose] def ladderXZ (a24 : F) (bs : List Bool) (u : F) : F × F :=
+  let s := bs.foldl (step a24 u) ⟨1, 0, u, 1, false⟩
+  ((cswap s.swap s.x₂ s.x₃).1, (cswap s.swap s.z₂ s.z₃).1)
 
 /-! ### The RFC formulas as Tau Ceti's ladder relation -/
 
-section Relation
+/-- The pairs `(x₂ : z₂)`, `(x₃ : z₃)` with the pending swap undone. -/
+private def unswap (s : State F) : Pair F × Pair F :=
+  (⟨(cswap s.swap s.x₂ s.x₃).1, (cswap s.swap s.z₂ s.z₃).1⟩,
+    ⟨(cswap s.swap s.x₂ s.x₃).2, (cswap s.swap s.z₂ s.z₃).2⟩)
 
-variable {F : Type u} [CommRing F]
-
-theorem dbl_eq_double (a24 : F) (P : XZ F) : dbl a24 P = double (a24 + 1) 1 P := by
-  ext
-  · simp only [dbl, double_x]; ring
-  · simp only [dbl, double_z]; ring
-
-theorem add_eq_diffAdd (P Q : XZ F) (u : F) : add P Q u = diffAdd Q P ⟨u, 1⟩ := by
-  ext
-  · simp only [add, diffAdd_x]; ring
-  · simp only [add, diffAdd_z, Pair.cross_def]; ring
-
-/-- The RFC state with its pending swap undone. -/
-private def unswap (s : LadderState F) : XZ F × XZ F := cswap s.swap s.R₀ s.R₁
-
-private theorem ladderRel_ladderStep {a24 u : F} {n : ℕ} {s : LadderState F}
+private theorem ladderRel_step {a24 u : F} {n : ℕ} {s : State F}
     (h : LadderRel (a24 + 1) 1 ⟨u, 1⟩ n (unswap s).1 (unswap s).2) (kt : Bool) :
-    LadderRel (a24 + 1) 1 ⟨u, 1⟩ (2 * n + kt.toNat) (unswap (ladderStep a24 u s kt)).1
-      (unswap (ladderStep a24 u s kt)).2 := by
-  obtain ⟨R₀, R₁, swap⟩ := s
-  have key := h.bit kt
-  cases swap <;> cases kt <;>
-    simpa [unswap, ladderStep, cswap, dbl_eq_double, add_eq_diffAdd, diffAdd_comm] using key
+    LadderRel (a24 + 1) 1 ⟨u, 1⟩ (2 * n + kt.toNat) (unswap (step a24 u s kt)).1
+      (unswap (step a24 u s kt)).2 := by
+  obtain ⟨x₂, z₂, x₃, z₃, swap⟩ := s
+  convert h.bit kt using 1 <;> cases swap <;> cases kt <;>
+    simp only [unswap, step, cswap, Bool.false_eq_true, Bool.xor_false, Bool.xor_true,
+      Bool.not_false, Bool.not_true, ite_true, ite_false] <;>
+    ext <;> simp only [double_x, double_z, diffAdd_x, diffAdd_z, Pair.cross_def] <;> ring
 
-/-- The integer with the big-endian bits `bs`, after the prefix `n`. -/
-private def ofBitsBEFrom (n : ℕ) (bs : List Bool) : ℕ :=
-  bs.foldl (fun n b => 2 * n + b.toNat) n
+/-- After the final swap, the ladder over the bits `bs` is the first output of a derivation of the
+binary ladder relation at the integer with these bits, from the seed `(u : 1)`. -/
+private theorem ladderRel_foldl (a24 u : F) (bs : List Bool) :
+    LadderRel (a24 + 1) 1 ⟨u, 1⟩ (Nat.ofDigits 2 (bs.reverse.map Bool.toNat))
+      (unswap (bs.foldl (step a24 u) ⟨1, 0, u, 1, false⟩)).1
+      (unswap (bs.foldl (step a24 u) ⟨1, 0, u, 1, false⟩)).2 := by
+  induction bs using List.reverseRecOn with
+  | nil => exact .zero
+  | append_singleton bs b ih =>
+    rw [List.foldl_append, List.foldl_cons, List.foldl_nil, List.reverse_append,
+      List.reverse_singleton, List.singleton_append, List.map_cons, Nat.ofDigits_cons,
+      add_comm b.toNat]
+    exact ladderRel_step ih b
 
-private theorem ladderRel_foldl {a24 u : F} (bs : List Bool) :
-    ∀ (n : ℕ) (s : LadderState F), LadderRel (a24 + 1) 1 ⟨u, 1⟩ n (unswap s).1 (unswap s).2 →
-      LadderRel (a24 + 1) 1 ⟨u, 1⟩ (ofBitsBEFrom n bs)
-        (unswap (bs.foldl (ladderStep a24 u) s)).1 (unswap (bs.foldl (ladderStep a24 u) s)).2 := by
-  induction bs with
-  | nil => exact fun _ _ h => h
-  | cons b bs ih => exact fun n s h => ih _ _ (ladderRel_ladderStep h b)
-
-/-- After the final swap, the RFC ladder over the bits `bs` is the first output of a derivation
-of Tau Ceti's binary ladder relation at the integer with these bits, from the seed `(u : 1)`. -/
-theorem ladderRel_ladderBitsXZ (a24 u : F) (bs : List Bool) :
-    ∃ V, LadderRel (a24 + 1) 1 ⟨u, 1⟩ (bs.foldl (fun n b => 2 * n + b.toNat) 0)
-      (ladderBitsXZ a24 bs u) V :=
-  ⟨_, ladderRel_foldl bs 0 ⟨⟨1, 0⟩, ⟨u, 1⟩, false⟩ .zero⟩
-
-end Relation
-
-/-! ### Bits -/
-
-/-- The ladder loop over the bits `t - 1, …, 0` of `k` is the loop body folded over those bits. -/
-theorem ladderLoop_eq_foldl {F : Type u} [CommRing F] (a24 x₁ : F) (k t : ℕ)
-    (s : LadderState F) :
-    ladderLoop a24 x₁ k t s =
-      ((List.range t).reverse.map k.testBit).foldl (ladderStep a24 x₁) s := by
-  induction t generalizing s with
-  | zero => rfl
-  | succ t ih =>
-    rw [ladderLoop, ih, List.range_succ, List.reverse_append, List.reverse_singleton,
-      List.singleton_append, List.map_cons, List.foldl_cons]
-
-/-- The ladder over `bits` bits of `k` is the ladder over the bit sequence
-`k.testBit (bits - 1), …, k.testBit 0`. -/
-theorem ladderXZ_eq_ladderBitsXZ {F : Type u} [CommRing F] (a24 : F) (bits k : ℕ) (u : F) :
-    ladderXZ a24 bits k u = ladderBitsXZ a24 ((List.range bits).reverse.map k.testBit) u := by
-  simp only [ladderXZ, ladderBitsXZ, ladderLoop_eq_foldl]
-
-private theorem foldl_testBit (k t : ℕ) : ∀ a : ℕ,
-    ((List.range t).reverse.map k.testBit).foldl (fun n b => 2 * n + b.toNat) a =
-      a * 2 ^ t + k % 2 ^ t := by
-  induction t with
-  | zero => intro a; simp [Nat.mod_one]
-  | succ t ih =>
-    intro a
-    rw [List.range_succ, List.reverse_append, List.reverse_singleton, List.singleton_append,
-      List.map_cons, List.foldl_cons, ih, Nat.mod_pow_succ, Nat.toNat_testBit]
-    ring
-
-end XZ
+end RFC7748
 
 /-! ### The ladder of a model -/
 
@@ -227,132 +123,127 @@ variable {F : Type u} [Field F] (M : MontgomeryModel F)
 /-- The ladder constant `a24 = (A - 2) / 4` of RFC 7748 (`121665` for Curve25519). -/
 @[expose] def a24 : F := (M.A - 2) / 4
 
-/-- The Montgomery ladder of `M` over `bits` bits: `XZ.ladder` at `M.a24`. -/
-@[expose] def ladder (bits k : ℕ) (u : F) : F :=
-  XZ.ladder M.a24 bits k u
-
-/-- The Montgomery ladder of `M` over a sequence of bits, most significant first. -/
+/-- The Montgomery ladder of `M` on `u` over a sequence of scalar bits, most significant first:
+`x₂ / z₂`, with `x / 0 = 0` (in `ZMod p` this is the RFC's `x₂ * z₂ ^ (p - 2)`). -/
 @[expose] def ladderBits (bs : List Bool) (u : F) : F :=
-  XZ.ladderBits M.a24 bs u
+  let R := RFC7748.ladderXZ M.a24 bs u
+  R.1 / R.2
 
-variable {M}
+/-- The Montgomery ladder of RFC 7748 §5 of `M` on `u` over the bits `bits - 1, …, 0` of `k`. -/
+@[expose] def ladder (bits k : ℕ) (u : F) : F :=
+  M.ladderBits ((List.range bits).reverse.map k.testBit) u
 
-/-- The twist has the same ladder constant. -/
-@[simp] theorem a24_twist (c : F) : (M.twist c).a24 = M.a24 := by
-  simp only [a24, twist_A]
+/-- The `u`-coordinate doubling map `u ↦ (u² - 1)² / (4 u (u² + A u + 1))`, which is `0` where
+the denominator vanishes. -/
+@[expose] def dblU (u : F) : F :=
+  (u ^ 2 - 1) ^ 2 / (4 * u * (u ^ 2 + M.A * u + 1))
 
-/-- The ladder only depends on `A`: the twist has the same ladder. -/
-@[simp] theorem ladder_twist (c : F) : (M.twist c).ladder = M.ladder := by
-  funext bits k u
-  simp only [ladder, a24_twist]
+variable {M} [M.IsNonsingular]
 
-/-- The twist has the same ladder over bit sequences. -/
-@[simp] theorem ladderBits_twist (c : F) : (M.twist c).ladderBits = M.ladderBits := by
-  funext bs u
-  simp only [ladderBits, a24_twist]
+private theorem four_ne_zero_of_isNonsingular (M : MontgomeryModel F) [M.IsNonsingular] :
+    (4 : F) ≠ 0 := by
+  have h2 : (2 : F) ≠ 0 := IsNonsingular.two_ne_zero (M := M)
+  rw [show (4 : F) = 2 * 2 by norm_num]; exact mul_ne_zero h2 h2
 
-/-- The ladder at `u = 0` returns `0`. -/
-@[simp] theorem ladderBits_zero (bs : List Bool) : M.ladderBits bs 0 = 0 := by
-  obtain ⟨V, h⟩ := XZ.ladderRel_ladderBitsXZ M.a24 0 bs
-  rw [ladderBits, XZ.ladderBits, XZ.toU, h.z_eq_zero_of_x_eq_zero rfl, div_zero]
+/-- A nonzero pair `S` with vanishing cross difference with the coordinate pair of `P` gives its
+`u`-coordinate. -/
+private theorem u_eq_div_of_cross {P : M.Point} {S : Pair F} (hS : S ≠ 0)
+    (h : S.cross (coordinates M.A M.B P) = 0) : P.u = S.x / S.z := by
+  have hB : M.B ≠ 0 := IsNonsingular.B_ne_zero
+  rcases P with _ | ⟨x, y, hP⟩
+  · rw [← Affine.Point.zero_def, coordinates_zero, Pair.cross_def] at h
+    simp only [mul_zero, one_mul, zero_sub, neg_eq_zero] at h
+    rw [h, div_zero]
+    rfl
+  · rw [coordinates_some, Pair.cross_def] at h
+    have hz : S.z ≠ 0 := fun hz => hS (Pair.eq_zero_iff.mpr
+      ⟨(mul_eq_zero.mp (by linear_combination h + x * hz)).resolve_right hB, hz⟩)
+    rw [Point.u_some, div_eq_div_iff hB hz]
+    linear_combination -h
 
-/-- The ladder at `u = 0` returns `0`. -/
-@[simp] theorem ladder_zero (bits k : ℕ) : M.ladder bits k 0 = 0 := by
-  have := ladderBits_zero (M := M) ((List.range bits).reverse.map k.testBit)
-  rwa [ladderBits, XZ.ladderBits, ← XZ.ladderXZ_eq_ladderBitsXZ] at this
+private theorem cross_coordinates {P : M.Point} (hP : P ≠ 0) :
+    (⟨P.u, 1⟩ : Pair F).cross (coordinates M.A M.B P) = 0 := by
+  rcases P with _ | ⟨x, y, h⟩
+  · exact absurd rfl hP
+  · simp only [coordinates_some, Pair.cross_def, Point.u_some, mul_one]
+    exact sub_eq_zero.mpr (div_mul_cancel₀ _ IsNonsingular.B_ne_zero)
 
-section LadderXMul
+/-- The `u`-coordinate of `2 • Q` is `dblU` of that of `Q`. -/
+theorem u_two_nsmul [DecidableEq F] (Q : M.Point) : (2 • Q).u = M.dblU Q.u := by
+  rcases eq_or_ne Q 0 with rfl | hQ
+  · simp [dblU]
+  have h4 := four_ne_zero_of_isNonsingular M
+  obtain ⟨hS, h⟩ := double_coordinates_of_cross_eq_zero h4 (mul_comm _ _)
+    (by simp [Pair.ne_zero_iff]) (cross_coordinates hQ)
+  rw [two_nsmul, u_eq_div_of_cross hS h, double_x, double_z, dblU,
+    ← mul_div_mul_left ((Q.u ^ 2 - 1) ^ 2) _ h4]
+  dsimp only
+  congr 1 <;> ring
 
-variable [M.IsNonsingular] [DecidableEq F]
-
-/-- The ladder over the bits `bs`, most significant first, maps `u(Q)` to `u(n • Q)` for the
-integer `n` with these bits. -/
-theorem ladderBits_eq_u_nsmul (Q : M.Point) (bs : List Bool) :
-    M.ladderBits bs Q.u = ((bs.foldl (fun n b => 2 * n + b.toNat) 0) • Q).u := by
-  by_cases hu : Q.u = 0
-  · rw [u_nsmul_of_u_eq_zero hu, hu, ladderBits_zero]
-  set n := bs.foldl (fun n b => 2 * n + b.toNat) 0
-  obtain ⟨V, h⟩ := XZ.ladderRel_ladderBitsXZ M.a24 Q.u bs
+/-- The ladder over the bits `bs` maps `u(Q)` to `u(n • Q)` for the integer `n` with these bits,
+if `u(Q) ≠ 0`. -/
+private theorem ladderBits_eq_u_nsmul [DecidableEq F] {Q : M.Point} (hu : Q.u ≠ 0)
+    (bs : List Bool) :
+    M.ladderBits bs Q.u = (Nat.ofDigits 2 (bs.reverse.map Bool.toNat) • Q).u := by
   have hB : M.B ≠ 0 := IsNonsingular.B_ne_zero
   have h2 : (2 : F) ≠ 0 := IsNonsingular.two_ne_zero (M := M)
-  have hND : 4 * (M.a24 + 1) = (M.A + 2) * 1 := by
-    have h4 : (4 : F) ≠ 0 := by
-      rw [show (4 : F) = 2 * 2 by norm_num]; exact mul_ne_zero h2 h2
-    rw [a24]; field_simp; ring
-  have hQ0 : Q ≠ 0 := fun h => hu (h ▸ Point.u_zero)
+  have h4 := four_ne_zero_of_isNonsingular M
+  have hND : 4 * (M.a24 + 1) = (M.A + 2) * 1 := by rw [a24]; field_simp; ring
+  have hQ : Q ≠ 0 := fun h => hu (h ▸ Point.u_zero)
   have hQT : Q ≠ twoTorsionPoint M.A hB := fun h => hu (Point.u_eq_zero_iff.mpr (.inr h))
-  obtain ⟨x, y, hxy, rfl⟩ : ∃ x y h, Q = .some x y h := by
-    rcases Q with _ | ⟨x, y, hh⟩
-    · exact absurd rfl hQ0
-    · exact ⟨x, y, hh, rfl⟩
-  have hSP : (⟨Point.u (M := M) (.some x y hxy), 1⟩ : Pair F).cross
-      (coordinates M.A M.B (.some x y hxy)) = 0 := by
-    rw [coordinates_some, Pair.cross_def, Point.u_some]
-    field_simp
-    ring
-  have hz := h.z_eq_zero_iff h2 hB one_ne_zero hND (by simp [Pair.ne_zero_iff]) hSP
-  have hcross := (h.cross_coordinates_eq_zero hND hSP).1
-  rw [ladderBits, XZ.ladderBits]
-  generalize XZ.ladderBitsXZ M.a24 bs _ = U at hz hcross
-  by_cases hU : U.z = 0
-  · rw [XZ.toU, hU, div_zero, (hz.mp hU).resolve_right hQT, Point.u_zero]
-  · rcases hnQ : n • Affine.Point.some x y hxy with _ | ⟨x', y', h'⟩
-    · exact absurd (hz.mpr (.inl hnQ)) hU
-    · rw [hnQ, coordinates_some, Pair.cross_def] at hcross
-      rw [XZ.toU, Point.u_some, div_eq_div_iff hU hB]
-      linear_combination hcross
+  obtain ⟨hU, hcross, -⟩ := (RFC7748.ladderRel_foldl M.a24 Q.u bs).coordinates h2 hB
+    one_ne_zero hND (by simp [Pair.ne_zero_iff]) (cross_coordinates hQ) hQ hQT
+  exact (u_eq_div_of_cross hU hcross).symm
 
-/-- The ladder over `bits` bits computes `u((k % 2 ^ bits) • Q)` on `u(Q)`, for every point `Q`
-and every `k`. -/
-theorem ladder_eq_u_mod_nsmul (Q : M.Point) (bits k : ℕ) :
-    M.ladder bits k Q.u = ((k % 2 ^ bits) • Q).u := by
-  have := ladderBits_eq_u_nsmul Q ((List.range bits).reverse.map k.testBit)
-  rwa [ladderBits, XZ.ladderBits, ← XZ.ladderXZ_eq_ladderBitsXZ, XZ.foldl_testBit, zero_mul,
-    zero_add] at this
+/-- The ladder over a bit sequence `bs`, most significant first, is `xMul` by the integer
+`Nat.ofDigits 2 bs.reverse` with these bits. -/
+theorem ladderBits_eq_xMul (bs : List Bool) (u : F) :
+    M.ladderBits bs u = M.xMul (Nat.ofDigits 2 (bs.reverse.map Bool.toNat)) u := by
+  classical
+  rcases eq_or_ne u 0 with rfl | hu
+  · rw [xMul_zero_right]
+    exact div_eq_zero_iff.mpr
+      (.inr ((RFC7748.ladderRel_foldl M.a24 0 bs).z_eq_zero_of_x_eq_zero rfl))
+  obtain ⟨c, hc, Q, rfl⟩ := exists_twist_point (M := M) u
+  have := M.isNonsingular_twist hc
+  rw [xMul_eq_u_nsmul_twist hc]
+  exact ladderBits_eq_u_nsmul (M := M.twist c) hu bs
+
+private theorem ofDigits_testBit (k t : ℕ) :
+    Nat.ofDigits 2 (((List.range t).reverse.map k.testBit).reverse.map Bool.toNat) =
+      k % 2 ^ t := by
+  simp only [List.map_reverse, List.reverse_reverse, List.map_map]
+  induction t with
+  | zero => simp [Nat.mod_one]
+  | succ t ih =>
+    rw [List.range_succ, List.map_append, Nat.ofDigits_append, ih, List.length_map,
+      List.length_range, List.map_singleton, Nat.ofDigits_singleton, Nat.mod_pow_succ,
+      Function.comp_apply, Nat.toNat_testBit]
+
+/-- The ladder over `bits` bits of `k` is `xMul` by `k % 2 ^ bits`. -/
+theorem ladder_eq_xMul (bits k : ℕ) (u : F) : M.ladder bits k u = M.xMul (k % 2 ^ bits) u := by
+  rw [ladder, ladderBits_eq_xMul, ofDigits_testBit]
 
 /-- The ladder over `bits` bits computes `u(k • Q)` on `u(Q)`, for `k < 2 ^ bits`. -/
-theorem ladder_eq_u_nsmul (Q : M.Point) {bits k : ℕ} (hk : k < 2 ^ bits) :
+theorem ladder_eq_u_nsmul [DecidableEq F] (Q : M.Point) {bits k : ℕ} (hk : k < 2 ^ bits) :
     M.ladder bits k Q.u = (k • Q).u := by
-  rw [ladder_eq_u_mod_nsmul, Nat.mod_eq_of_lt hk]
+  rw [ladder_eq_xMul, Nat.mod_eq_of_lt hk, xMul_eq_u_nsmul]
 
-omit [M.IsNonsingular] in
 /-- The ladder of `M` computes `u(k • Q)` for a point `Q` of a twist, too, for `k < 2 ^ bits`. -/
-theorem ladder_eq_u_nsmul_twist {c : F} [(M.twist c).IsNonsingular] (Q : (M.twist c).Point)
+theorem ladder_eq_u_nsmul_twist [DecidableEq F] {c : F} (hc : c ≠ 0) (Q : (M.twist c).Point)
     {bits k : ℕ} (hk : k < 2 ^ bits) : M.ladder bits k Q.u = (k • Q).u := by
-  rw [← ladder_twist c]
-  exact ladder_eq_u_nsmul Q hk
+  rw [ladder_eq_xMul, Nat.mod_eq_of_lt hk, xMul_eq_u_nsmul_twist hc]
 
-omit [DecidableEq F] in
-/-- Over a finite field, the ladder is `xMul` for a non-square `c` and `k < 2 ^ bits`. -/
-theorem ladder_eq_xMul [Finite F] {c : F} (hc : ¬ IsSquare c) {bits k : ℕ} (hk : k < 2 ^ bits)
-    (u : F) : M.ladder bits k u = M.xMul c k u := by
+/-- `xMul` by `2 ^ k` is `dblU` iterated `k` times. -/
+theorem xMul_two_pow (k : ℕ) (u : F) : M.xMul (2 ^ k) u = M.dblU^[k] u := by
   classical
-  have := M.isNonsingular_twist (c := c) fun h => hc (h ▸ .zero)
-  rcases exists_point_u_or_twist (M := M) hc u with ⟨Q, rfl⟩ | ⟨Q, rfl⟩
-  · rw [ladder_eq_u_nsmul Q hk, xMul_eq_u_nsmul]
-  · rw [ladder_eq_u_nsmul_twist Q hk, xMul_eq_u_nsmul_twist hc]
-
-private theorem foldl_eq_ofDigits (bs : List Bool) :
-    bs.foldl (fun n b => 2 * n + b.toNat) 0 = Nat.ofDigits 2 (bs.reverse.map Bool.toNat) := by
-  induction bs using List.reverseRecOn with
-  | nil => rfl
-  | append_singleton bs b ih =>
-    rw [List.foldl_append, List.foldl_cons, List.foldl_nil, List.reverse_append,
-      List.reverse_singleton, List.singleton_append, List.map_cons, Nat.ofDigits_cons, ih]
-    ring
-
-omit [DecidableEq F] in
-/-- Over a finite field, the ladder over a bit sequence `bs`, most significant first, is `xMul`
-for a non-square `c` at the integer `n = Nat.ofDigits 2 bs.reverse` with these bits. -/
-theorem ladderBits_eq_xMul [Finite F] {c : F} (hc : ¬ IsSquare c) (bs : List Bool) (u : F) :
-    M.ladderBits bs u = M.xMul c (Nat.ofDigits 2 (bs.reverse.map Bool.toNat)) u := by
-  classical
-  have := M.isNonsingular_twist (c := c) fun h => hc (h ▸ .zero)
-  rw [← foldl_eq_ofDigits]
-  rcases exists_point_u_or_twist (M := M) hc u with ⟨Q, rfl⟩ | ⟨Q, rfl⟩
-  · rw [ladderBits_eq_u_nsmul, xMul_eq_u_nsmul]
-  · rw [← ladderBits_twist c, ladderBits_eq_u_nsmul, xMul_eq_u_nsmul_twist hc]
-
-end LadderXMul
+  induction k generalizing u with
+  | zero => simp
+  | succ k ih =>
+    obtain ⟨c, hc, Q, rfl⟩ := exists_twist_point (M := M) u
+    have := M.isNonsingular_twist hc
+    rw [pow_succ, xMul_mul, xMul_eq_u_nsmul_twist hc 2, u_two_nsmul, ih,
+      Function.iterate_succ_apply]
+    rfl
 
 end MontgomeryModel

@@ -11,12 +11,13 @@ import Mathlib.Tactic.NormNum.Prime
 
 Checks by kernel `decide`, exhaustive over small prime fields, against independent computations:
 
-* **The Montgomery ladder** (`MontgomeryModel.XZ.ladderXZ`, with `a24 = 2` for `(A, B) = (10, 1)`
-  over `𝔽₁₁`) against brute-force multiples for the chord-and-tangent law, on every point of
-  `(10, 1)` and of its twist `(10, 2)` by the non-square `2`: for all scalars (`k % 2⁴` beyond
-  `2⁴`), and over bit sequences (`ladderBitsXZ`).
-* **RFC 7748 §5.2 and §6.1**: two X25519 test vectors, over `ZMod (2²⁵⁵ - 19)` (a commutative
-  ring is enough for the projective ladder), with the RFC's decoded scalars and `u`-coordinates.
+* **The Montgomery ladder** (`MontgomeryModel.RFC7748.ladderXZ`, with `a24 = 2` for
+  `(A, B) = (10, 1)` over `𝔽₁₁`) against brute-force multiples for the chord-and-tangent law, on
+  every point of `(10, 1)` and of its twist `(10, 2)` by the non-square `2`: for all scalars
+  (`k % 2⁴` beyond `2⁴`), and over bit sequences.
+* **RFC 7748**: the X25519 test vector of §5.2 and Alice's public key of §6.1, over
+  `ZMod (2²⁵⁵ - 19)` (a commutative ring is enough for the projective ladder), with the RFC's
+  decoded scalars and `u`-coordinates.
 * **Twisted Edwards coordinates** on `x² + y² = 1 + 8 x² y²` over `𝔽₁₁` (`a = 1`) and on
   `-x² + y² = 1 + 2 x² y²` over `𝔽₁₃` (`a = -1`): the extended addition, doubling and scalar
   multiplication and the projective doubling agree with the affine formula; negation, the
@@ -36,29 +37,21 @@ theorem a24_eq : (⟨10, 1⟩ : MontgomeryModel (ZMod 11)).a24 = 2 := by
   simp only [MontgomeryModel.a24, div_eq]
   decide
 
-/-- The library's ladder of `(10, 1)` is the projective ladder at `a24 = 2`, read through
-`U / W = U W⁹`. -/
+/-- The ladder over a bit sequence, computably, read through `x / z = x z⁹`. -/
+def ladderBitsU (bs : List Bool) (u : ZMod 11) : ZMod 11 :=
+  (MontgomeryModel.RFC7748.ladderXZ 2 bs u).1 * (MontgomeryModel.RFC7748.ladderXZ 2 bs u).2 ^ 9
+
+/-- The library's ladder of `(10, 1)` over a bit sequence is `ladderBitsU`. -/
+theorem ladderBits_eq (bs : List Bool) (u : ZMod 11) :
+    (⟨10, 1⟩ : MontgomeryModel (ZMod 11)).ladderBits bs u = ladderBitsU bs u := by
+  rw [MontgomeryModel.ladderBits, a24_eq, div_eq]
+  rfl
+
+/-- The library's ladder of `(10, 1)` is `ladderBitsU` on the bits of `k`. -/
 theorem ladder_eq (bits k : ℕ) (u : ZMod 11) :
     (⟨10, 1⟩ : MontgomeryModel (ZMod 11)).ladder bits k u =
-      (MontgomeryModel.XZ.ladderXZ 2 bits k u).x *
-        (MontgomeryModel.XZ.ladderXZ 2 bits k u).z ^ 9 := by
-  rw [MontgomeryModel.ladder, a24_eq, MontgomeryModel.XZ.ladder, MontgomeryModel.XZ.toU, div_eq]
-
-/-- The library's ladder of `(10, 1)` over a bit sequence, read through `U / W = U W⁹`. -/
-theorem ladderBits_eq (bs : List Bool) (u : ZMod 11) :
-    (⟨10, 1⟩ : MontgomeryModel (ZMod 11)).ladderBits bs u =
-      (MontgomeryModel.XZ.ladderBitsXZ 2 bs u).x *
-        (MontgomeryModel.XZ.ladderBitsXZ 2 bs u).z ^ 9 := by
-  rw [MontgomeryModel.ladderBits, a24_eq, MontgomeryModel.XZ.ladderBits,
-    MontgomeryModel.XZ.toU, div_eq]
-
-/-- The ladder over 4 bits, computably. -/
-def ladderU (k : ℕ) (u : ZMod 11) : ZMod 11 :=
-  (MontgomeryModel.XZ.ladderXZ 2 4 k u).x * (MontgomeryModel.XZ.ladderXZ 2 4 k u).z ^ 9
-
-/-- The ladder over a bit sequence, computably. -/
-def ladderBitsU (bs : List Bool) (u : ZMod 11) : ZMod 11 :=
-  (MontgomeryModel.XZ.ladderBitsXZ 2 bs u).x * (MontgomeryModel.XZ.ladderBitsXZ 2 bs u).z ^ 9
+      ladderBitsU ((List.range bits).reverse.map k.testBit) u :=
+  ladderBits_eq _ u
 
 /-- The points of `B v² = u³ + 10 u² + u`, with `none` the point at infinity. -/
 def ptsB (B : ZMod 11) : List (Option (ZMod 11 × ZMod 11)) :=
@@ -106,7 +99,7 @@ example : ∀ u : ZMod 11, ∃ P ∈ ptsB 1 ++ ptsB 2, uOf P = u := by decide +k
 /-- **The ladder over 4 bits computes `u((k % 2⁴) • P)`** on every point of the curve and of its
 twist, for every `k < 40`. -/
 example : ∀ B ∈ [(1 : ZMod 11), 2], ∀ P ∈ ptsB B, ∀ k ∈ List.range 40,
-    ladderU k (uOf P) = uOf (nsmulB B P (k % 16)) := by
+    ladderBitsU ((List.range 4).reverse.map k.testBit) (uOf P) = uOf (nsmulB B P (k % 16)) := by
   decide +kernel
 
 /-- **The ladder over a bit sequence `bs` computes `u(n • P)`** for `n = Nat.ofDigits 2 bs.reverse`,
@@ -117,7 +110,7 @@ example : ∀ B ∈ [(1 : ZMod 11), 2], ∀ P ∈ ptsB B, ∀ k ∈ List.range 3
     ladderBitsU bs (uOf P) = uOf (nsmulB B P (Nat.ofDigits 2 (bs.reverse.map Bool.toNat))) := by
   decide +kernel
 
-/-! ### RFC 7748 §5.2 and §6.1 -/
+/-! ### RFC 7748 test vectors -/
 
 /-- The prime `2²⁵⁵ - 19` of Curve25519. -/
 def p25519 : ℕ := 2 ^ 255 - 19
@@ -126,20 +119,22 @@ def p25519 : ℕ := 2 ^ 255 - 19
 `34426434…4838` (bytes `e6db6867…`), output `37325765…9395` (bytes `c3da5537…`); `a24 = 121665`
 for `A = 486662`. -/
 example :
-    let R := MontgomeryModel.XZ.ladderXZ (121665 : ZMod p25519) 255
-      31029842492115040904895560451863089656472772604678260265531221036453811406496
+    let R := MontgomeryModel.RFC7748.ladderXZ (121665 : ZMod p25519)
+      ((List.range 255).reverse.map
+        (31029842492115040904895560451863089656472772604678260265531221036453811406496).testBit)
       34426434033919594451155107781188821651316167215306631574996226621102155684838
-    R.x = 37325765543539916631701301279660700968428932651319597985674090122993663859395 * R.z ∧
-      R.z ≠ 0 := by
+    R.1 = 37325765543539916631701301279660700968428932651319597985674090122993663859395 * R.2 ∧
+      R.2 ≠ 0 := by
   decide +kernel
 
 /-- RFC 7748 §6.1: Alice's public key, the ladder at `u = 9` for the decoded scalar
 `48024180…5280` (bytes `77076d0a…`), is `48084050…0437` (bytes `8520f009…`). -/
 example :
-    let R := MontgomeryModel.XZ.ladderXZ (121665 : ZMod p25519) 255
-      48024180843069071553745934684982006431825596986621126406018887516696408295280 9
-    R.x = 48084050389777770101701157326923977117307187144965043058462938058489685090437 * R.z ∧
-      R.z ≠ 0 := by
+    let R := MontgomeryModel.RFC7748.ladderXZ (121665 : ZMod p25519)
+      ((List.range 255).reverse.map
+        (48024180843069071553745934684982006431825596986621126406018887516696408295280).testBit) 9
+    R.1 = 48084050389777770101701157326923977117307187144965043058462938058489685090437 * R.2 ∧
+      R.2 ≠ 0 := by
   decide +kernel
 
 /-! ### Twisted Edwards coordinates, `a = 1` -/
