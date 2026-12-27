@@ -136,45 +136,95 @@ variable {E : TwistedEdwardsModel F} [E.IsComplete]
 local notation "𝔸" => E.toMontgomery.A
 local notation "𝔹" => E.toMontgomery.B
 
-private theorem B_ne_zero : 𝔹 ≠ 0 := E.toMontgomery_B_ne_zero
+/-! ### The Montgomery model -/
+
+private theorem B_ne_zero : 𝔹 ≠ 0 := by
+  refine div_ne_zero ?_ (sub_ne_zero.mpr E.a_ne_d)
+  rw [show (4 : F) = 2 * 2 by norm_num]
+  exact mul_ne_zero (IsComplete.two_ne_zero E) (IsComplete.two_ne_zero E)
 
 private theorem a_eq : E.a = (𝔸 + 2) / 𝔹 := by
-  rw [eq_div_iff B_ne_zero]; exact E.a_mul_toMontgomery_B
+  have := sub_ne_zero.mpr E.a_ne_d
+  rw [eq_div_iff B_ne_zero]; simp only [toMontgomery]; field_simp; ring
 
 private theorem d_eq : E.d = (𝔸 - 2) / 𝔹 := by
-  rw [eq_div_iff B_ne_zero]; exact E.d_mul_toMontgomery_B
+  have := sub_ne_zero.mpr E.a_ne_d
+  rw [eq_div_iff B_ne_zero]; simp only [toMontgomery]; field_simp; ring
+
+variable (E) in
+/-- The Montgomery model of a complete twisted Edwards model is nonsingular:
+`A² - 4 = a d B² ≠ 0`. -/
+instance instIsNonsingularToMontgomery : E.toMontgomery.IsNonsingular where
+  two_ne_zero := IsComplete.two_ne_zero E
+  B_ne_zero := B_ne_zero
+  A_sq_ne_four h := by
+    have hd : E.d ≠ 0 := fun h => IsComplete.not_isSquare_d (E := E) ⟨0, by rw [h, mul_zero]⟩
+    have hB := B_ne_zero (E := E)
+    refine mul_ne_zero (mul_ne_zero (IsComplete.a_ne_zero (E := E)) hd) (pow_ne_zero 2 hB) ?_
+    rw [a_eq, d_eq]
+    field_simp
+    linear_combination h
 
 omit [E.IsComplete] in
 private theorem equation_iff' {X Y : F} :
     (model 𝔸 𝔹).toAffine.Equation X Y ↔ Y ^ 2 = X ^ 3 + 𝔸 * 𝔹 * X ^ 2 + 𝔹 ^ 2 * X := by
   rw [Affine.equation_iff]; simp
 
+/-- On the monic model, `X + B ≠ 0` (`u ≠ -1`): `u = -1` would give `v² = d`. -/
+private theorem x_add_B_ne_zero {X Y : F} (h : (model 𝔸 𝔹).toAffine.Equation X Y) :
+    X + 𝔹 ≠ 0 := by
+  intro hX
+  have hB := B_ne_zero (E := E)
+  rw [equation_iff', show X = -𝔹 by linear_combination hX] at h
+  apply IsComplete.not_isSquare_d (E := E)
+  refine ⟨Y / 𝔹 ^ 2, ?_⟩
+  rw [d_eq, div_mul_div_comm, div_eq_div_iff hB (by positivity)]
+  linear_combination (-𝔹) * h
+
+/-- On the monic model, `Y = 0` forces `X = 0`: a root of `X² + A B X + B²` would make
+`A² - 4 = a d B²`, hence `d`, a square. -/
+private theorem x_eq_zero_of_y_eq_zero {X Y : F} (h : (model 𝔸 𝔹).toAffine.Equation X Y)
+    (hY : Y = 0) : X = 0 := by
+  rw [equation_iff', hY] at h
+  refine (mul_eq_zero.mp (?_ : X * (X ^ 2 + 𝔸 * 𝔹 * X + 𝔹 ^ 2) = 0)).resolve_right fun hq => ?_
+  · linear_combination -h
+  obtain ⟨s, hs⟩ := IsComplete.isSquare_a (E := E)
+  have hs0 : s ≠ 0 := fun h => IsComplete.a_ne_zero (E := E) (by rw [hs, h, mul_zero])
+  have hB := B_ne_zero (E := E)
+  apply IsComplete.not_isSquare_d (E := E)
+  refine ⟨(2 * X + 𝔸 * 𝔹) / (s * 𝔹 ^ 2), ?_⟩
+  have ha := a_eq (E := E)
+  rw [hs, eq_div_iff hB] at ha
+  rw [d_eq, div_mul_div_comm, div_eq_div_iff hB (by positivity)]
+  linear_combination (-4 * 𝔹) * hq + (𝔸 - 2) * 𝔹 ^ 3 * ha
+
 /-! ### The bijection with the Montgomery model -/
 
 private theorem equation_ofMontgomery {X Y : F} (h : (model 𝔸 𝔹).toAffine.Equation X Y) :
     E.Equation (𝔹 * X / Y) ((X - 𝔹) / (X + 𝔹)) := by
   by_cases hY : Y = 0
-  · obtain rfl := E.x_eq_zero_of_y_eq_zero h hY
+  · obtain rfl := x_eq_zero_of_y_eq_zero h hY
     subst hY
     rw [zero_add, zero_sub, neg_div_self B_ne_zero, div_zero]
     exact E.equation_zero_neg_one
-  · exact cert_equation a_eq d_eq (equation_iff'.mp h) hY (E.x_add_B_ne_zero h) rfl rfl
+  · exact cert_equation a_eq d_eq (equation_iff'.mp h) hY (x_add_B_ne_zero h) rfl rfl
 
 /-- The point of `E` of a point of its Montgomery model: `∞ ↦ (0, 1)`,
 `(X, Y) ↦ (B X / Y, (X - B) / (X + B))`. -/
-noncomputable def ofMontgomery : E.toMontgomery.Point → E.Point
+private noncomputable def ofMontgomery : E.toMontgomery.Point → E.Point
   | .zero => ⟨0, 1, E.equation_zero_one⟩
   | .some X Y h => ⟨𝔹 * X / Y, (X - 𝔹) / (X + 𝔹), equation_ofMontgomery h.1⟩
 
 /-- The Weierstrass coordinate `X = B (1 + y) / (1 - y)` of the image of a point. -/
-noncomputable def monX (P : E.Point) : F := 𝔹 * (1 + P.y) / (1 - P.y)
+private noncomputable def monX (P : E.Point) : F := 𝔹 * (1 + P.y) / (1 - P.y)
 
 private theorem equation_monX (P : E.Point) (hy : P.y ≠ 1) :
     (model 𝔸 𝔹).toAffine.Equation (monX P) (𝔹 * monX P / P.x) := by
   have hy' : 1 - P.y ≠ 0 := sub_ne_zero.mpr (Ne.symm hy)
   have hB := B_ne_zero (E := E)
   by_cases hx : P.x = 0
-  · have hy1 : P.y = -1 := (y_eq_one_or_eq_neg_one_of_x_eq_zero P.equation hx).resolve_left hy
+  · have hy1 : P.y = -1 :=
+      (sq_eq_one_iff.mp ((x_eq_zero_iff_y_sq_eq_one P.equation).mp hx)).resolve_left hy
     rw [hx, div_zero, monX, hy1]
     simp [Affine.equation_iff]
   · rw [equation_iff', monX]
@@ -188,7 +238,7 @@ private theorem equation_monX (P : E.Point) (hy : P.y ≠ 1) :
 open scoped Classical in
 /-- The point of the Montgomery model of a point of `E`: `∞` if `y = 1`, otherwise
 `(X, Y) = (B (1 + y) / (1 - y), B X / x)`. -/
-noncomputable def toMontgomeryFun (P : E.Point) : E.toMontgomery.Point :=
+private noncomputable def toMontgomeryFun (P : E.Point) : E.toMontgomery.Point :=
   if hy : P.y = 1 then 0
   else .some (monX P) (𝔹 * monX P / P.x)
     (Affine.equation_iff_nonsingular.mp (equation_monX P hy))
@@ -199,14 +249,14 @@ private theorem ofMontgomery_toMontgomeryFun (P : E.Point) :
   have h2 := IsComplete.two_ne_zero (E := E)
   unfold toMontgomeryFun
   split_ifs with hy
-  · exact Point.ext (x_eq_zero_of_y_eq_one P.equation hy).symm hy.symm
+  · exact Point.ext ((x_eq_zero_iff_y_sq_eq_one P.equation).mpr (by simp [hy])).symm hy.symm
   · have hy' : 1 - P.y ≠ 0 := sub_ne_zero.mpr (Ne.symm hy)
     ext
     · change 𝔹 * monX P / (𝔹 * monX P / P.x) = P.x
       by_cases hx : P.x = 0
       · rw [hx, div_zero, div_zero]
-      · have hy1 : 1 + P.y ≠ 0 := fun h =>
-          y_ne_neg_one_of_x_ne_zero P.equation hx (by linear_combination h)
+      · have hy1 : 1 + P.y ≠ 0 := fun h => hx <| (x_eq_zero_iff_y_sq_eq_one P.equation).mpr
+          (by rw [show P.y = -1 by linear_combination h]; norm_num)
         have : monX P ≠ 0 := div_ne_zero (mul_ne_zero hB hy1) hy'
         field_simp
     · change (monX P - 𝔹) / (monX P + 𝔹) = P.y
@@ -221,7 +271,7 @@ private theorem toMontgomeryFun_ofMontgomery (S : E.toMontgomery.Point) :
   have h2 := IsComplete.two_ne_zero (E := E)
   rcases S with _ | ⟨X, Y, h⟩
   · simp [toMontgomeryFun, ofMontgomery, Affine.Point.zero_def]
-  · have hb : X + 𝔹 ≠ 0 := E.x_add_B_ne_zero h.1
+  · have hb : X + 𝔹 ≠ 0 := x_add_B_ne_zero h.1
     have hy : (X - 𝔹) / (X + 𝔹) ≠ 1 := by
       rw [Ne, div_eq_one_iff_eq hb]
       intro h'
@@ -261,17 +311,17 @@ private theorem ofMontgomery_some_eq {X₃ Y₃ : F} (h₃ : (model 𝔸 𝔹).t
       𝔹 * X₃ * (1 + E.d * P.x * Q.x * P.y * Q.y) = Y₃ * (P.x * Q.y + Q.x * P.y)) :
     ofMontgomery (.some X₃ Y₃ h₃) = ⟨addX P Q, addY P Q, equation_addX_addY P Q⟩ := by
   obtain ⟨hy, hx⟩ := h
-  have hb := E.x_add_B_ne_zero h₃.1
+  have hb := x_add_B_ne_zero h₃.1
   have hY : (X₃ - 𝔹) / (X₃ + 𝔹) = addY P Q := by
     rw [addY, div_eq_div_iff hb (addDen₂_ne_zero P Q), addDen₂]
     linear_combination hy
   ext
   · change 𝔹 * X₃ / Y₃ = addX P Q
     by_cases hY₃ : Y₃ = 0
-    · have hX₃ := E.x_eq_zero_of_y_eq_zero h₃.1 hY₃
+    · have hX₃ := x_eq_zero_of_y_eq_zero h₃.1 hY₃
       rw [hY₃, div_zero, eq_comm]
-      refine x_eq_zero_of_y_eq_neg_one (equation_addX_addY P Q) ?_
-      rw [← hY, hX₃, zero_sub, zero_add, neg_div_self B_ne_zero]
+      refine (x_eq_zero_iff_y_sq_eq_one (equation_addX_addY P Q)).mpr ?_
+      rw [← hY, hX₃, zero_sub, zero_add, neg_div_self B_ne_zero, neg_one_sq]
     · rw [addX, div_eq_div_iff hY₃ (addDen₁_ne_zero P Q), addDen₁]
       linear_combination hx
   · exact hY
@@ -286,6 +336,14 @@ private theorem addY_eq (X₁ X₂ Y₁ ℓ : F) :
     (model 𝔸 𝔹).toAffine.addY X₁ X₂ Y₁ ℓ =
       -(ℓ * ((model 𝔸 𝔹).toAffine.addX X₁ X₂ ℓ - X₁) + Y₁) := by
   simp [Affine.addY, Affine.negY, Affine.negAddY]
+
+omit [E.IsComplete] in
+private theorem addX_comm (P Q : E.Point) : addX P Q = addX Q P := by
+  unfold addX addDen₁; ring
+
+omit [E.IsComplete] in
+private theorem addY_comm (P Q : E.Point) : addY P Q = addY Q P := by
+  unfold addY addDen₂; ring
 
 /-- The sum of `P` and `(-x, y)` is `(0, 1)`. -/
 private theorem addX_addY_of_neg {P Q : E.Point} (hx : Q.x = -P.x) (hy : Q.y = P.y) :
@@ -324,8 +382,8 @@ private theorem ofMontgomery_some_add_some {X₁ Y₁ X₂ Y₂ : F}
         equation_addX_addY _ _⟩ := by
   have hB := B_ne_zero (E := E)
   have h2 := IsComplete.two_ne_zero (E := E)
-  have hb₁ := E.x_add_B_ne_zero h₁.1
-  have hb₂ := E.x_add_B_ne_zero h₂.1
+  have hb₁ := x_add_B_ne_zero h₁.1
+  have hb₂ := x_add_B_ne_zero h₂.1
   have e₁ := equation_iff'.mp h₁.1
   have e₂ := equation_iff'.mp h₂.1
   have hnegY : ∀ X Y : F, (model 𝔸 𝔹).toAffine.negY X Y = -Y := fun X Y => by
@@ -341,7 +399,7 @@ private theorem ofMontgomery_some_add_some {X₁ Y₁ X₂ Y₂ : F}
         rw [div_neg, neg_neg]) rfl
     exact Point.ext hx.symm hy.symm
   have hY₂ : Y₂ ≠ 0 := fun h0 => hxy
-    ⟨by rw [E.x_eq_zero_of_y_eq_zero h₁.1 (hY h0), E.x_eq_zero_of_y_eq_zero h₂.1 h0],
+    ⟨by rw [x_eq_zero_of_y_eq_zero h₁.1 (hY h0), x_eq_zero_of_y_eq_zero h₂.1 h0],
       by rw [hnegY, hY h0, h0, neg_zero]⟩
   rw [Affine.Point.add_some hxy]
   apply ofMontgomery_some_eq
@@ -352,7 +410,7 @@ private theorem ofMontgomery_some_add_some {X₁ Y₁ X₂ Y₂ : F}
       (by rw [Affine.slope_of_Y_ne rfl (fun h => hxy ⟨rfl, h⟩), hnegY]; simp; ring)
       (addX_eq _ _ _) (addY_eq _ _ _ _)
   by_cases hY₁ : Y₁ = 0
-  · have hX₁ := E.x_eq_zero_of_y_eq_zero h₁.1 hY₁
+  · have hX₁ := x_eq_zero_of_y_eq_zero h₁.1 hY₁
     subst hX₁ hY₁
     have hx : (ofMontgomery (E := E) (.some _ _ h₁)).x = 0 := div_zero _
     have hy : (ofMontgomery (E := E) (.some _ _ h₁)).y = -1 := by
@@ -390,15 +448,15 @@ noncomputable instance instAddCommGroupPoint : AddCommGroup E.Point := by
 
 /-! ### The group law in coordinates -/
 
-/-- **The group law in coordinates**: the sum of `P` and `Q` is given by the addition formula
-`((x₁ y₂ + x₂ y₁) / (1 + d x₁ x₂ y₁ y₂), (y₁ y₂ - a x₁ x₂) / (1 - d x₁ x₂ y₁ y₂))`. -/
-theorem add_eq_mk (P Q : E.Point) :
+private theorem add_eq_mk (P Q : E.Point) :
     P + Q = ⟨addX P Q, addY P Q, equation_addX_addY P Q⟩ := by
   classical
   rw [Equiv.add_def]
   change ofMontgomery (toMontgomeryFun P + toMontgomeryFun Q) = _
   rw [ofMontgomery_add, ofMontgomery_toMontgomeryFun, ofMontgomery_toMontgomeryFun]
 
+/-- **The group law in coordinates**: the sum of `P` and `Q` is given by the addition formula
+`((x₁ y₂ + x₂ y₁) / (1 + d x₁ x₂ y₁ y₂), (y₁ y₂ - a x₁ x₂) / (1 - d x₁ x₂ y₁ y₂))`. -/
 @[simp] theorem add_x (P Q : E.Point) : (P + Q).x = addX P Q := by rw [add_eq_mk]
 
 @[simp] theorem add_y (P Q : E.Point) : (P + Q).y = addY P Q := by rw [add_eq_mk]
@@ -412,8 +470,14 @@ theorem zero_eq_mk : (0 : E.Point) = ⟨0, 1, E.equation_zero_one⟩ := by
 
 @[simp] theorem zero_y : (0 : E.Point).y = 1 := by rw [zero_eq_mk]
 
+/-- `(0, 1)` is the only point with `y = 1`. -/
+theorem eq_zero_iff_y_eq_one {P : E.Point} : P = 0 ↔ P.y = 1 :=
+  ⟨fun h => h ▸ zero_y, fun h => Point.ext
+    (((x_eq_zero_iff_y_sq_eq_one P.equation).mpr (by simp [h])).trans zero_x.symm)
+    (h.trans zero_y.symm)⟩
+
 /-- Negation is `(x, y) ↦ (-x, y)`. -/
-theorem neg_eq_mk (P : E.Point) : -P = ⟨-P.x, P.y, equation_neg P.equation⟩ := by
+private theorem neg_eq_mk (P : E.Point) : -P = ⟨-P.x, P.y, equation_neg P.equation⟩ := by
   refine neg_eq_of_add_eq_zero_right ?_
   rw [add_eq_mk, zero_eq_mk]
   obtain ⟨hx, hy⟩ := addX_addY_of_neg (P := P) (Q := ⟨-P.x, P.y, equation_neg P.equation⟩) rfl rfl
@@ -422,14 +486,6 @@ theorem neg_eq_mk (P : E.Point) : -P = ⟨-P.x, P.y, equation_neg P.equation⟩ 
 @[simp] theorem neg_x (P : E.Point) : (-P).x = -P.x := by rw [neg_eq_mk]
 
 @[simp] theorem neg_y (P : E.Point) : (-P).y = P.y := by rw [neg_eq_mk]
-
-theorem sub_x (P Q : E.Point) : (P - Q).x = addX P (-Q) := by rw [sub_eq_add_neg, add_x]
-
-theorem sub_y (P Q : E.Point) : (P - Q).y = addY P (-Q) := by rw [sub_eq_add_neg, add_y]
-
-theorem two_nsmul_x (P : E.Point) : (2 • P).x = addX P P := by rw [two_nsmul, add_x]
-
-theorem two_nsmul_y (P : E.Point) : (2 • P).y = addY P P := by rw [two_nsmul, add_y]
 
 /-- The `2`-torsion of a complete model is `{(0, 1), (0, -1)}`: `2 • P = 0` exactly when
 `x = 0`. -/
@@ -444,7 +500,7 @@ variable [DecidableEq F]
 variable (E) in
 /-- The points of `E` are the points of its Montgomery model, as groups:
 `(x, y) ↦ (u, v) = ((1 + y) / (1 - y), u / x)`, `(0, 1) ↦ ∞` (`u_toMontgomeryEquiv`,
-`v_toMontgomeryEquiv`, `toMontgomeryEquiv_of_y_eq_one`). -/
+`v_toMontgomeryEquiv`). -/
 noncomputable def toMontgomeryEquiv : E.Point ≃+ E.toMontgomery.Point where
   toEquiv := equivMontgomery
   map_add' P Q := by
@@ -458,47 +514,36 @@ private theorem toMontgomeryEquiv_apply (P : E.Point) :
 private theorem toMontgomeryEquiv_symm_apply (S : E.toMontgomery.Point) :
     E.toMontgomeryEquiv.symm S = ofMontgomery S := rfl
 
-
-theorem u_toMontgomeryEquiv (P : E.Point) :
+@[simp] theorem u_toMontgomeryEquiv (P : E.Point) :
     (E.toMontgomeryEquiv P).u = (1 + P.y) / (1 - P.y) := by
   rw [toMontgomeryEquiv_apply, toMontgomeryFun]
   split_ifs with hy
   · rw [MontgomeryModel.Point.u_zero, hy, sub_self, div_zero]
   · rw [MontgomeryModel.Point.u_some, monX, mul_div_assoc, mul_div_cancel_left₀ _ B_ne_zero]
 
-theorem v_toMontgomeryEquiv (P : E.Point) (hy : P.y ≠ 1) :
+@[simp] theorem v_toMontgomeryEquiv (P : E.Point) :
     (E.toMontgomeryEquiv P).v = (1 + P.y) / ((1 - P.y) * P.x) := by
-  rw [toMontgomeryEquiv_apply, toMontgomeryFun, dite_eq_right_of_eq_false (eq_false hy),
-    MontgomeryModel.Point.v_some, monX]
+  rw [toMontgomeryEquiv_apply, toMontgomeryFun]
+  split_ifs with hy
+  · rw [MontgomeryModel.Point.v_zero, hy, sub_self, zero_mul, div_zero]
+  rw [MontgomeryModel.Point.v_some, monX]
   have hB := B_ne_zero (E := E)
   have hy' : 1 - P.y ≠ 0 := sub_ne_zero.mpr (Ne.symm hy)
   by_cases hx : P.x = 0
   · simp [hx]
   · field_simp
 
-theorem toMontgomeryEquiv_of_y_eq_one (P : E.Point) (h : P.y = 1) :
-    E.toMontgomeryEquiv P = 0 := by
-  rw [toMontgomeryEquiv_apply, toMontgomeryFun, dite_eq_left_of_eq_true (eq_true h)]
-
-/-- `(0, -1)` goes to the point `(0, 0)` of order two. -/
-theorem toMontgomeryEquiv_of_y_eq_neg_one (P : E.Point) (h : P.y = -1) :
-    E.toMontgomeryEquiv P = twoTorsionPoint 𝔸 E.toMontgomery_B_ne_zero := by
-  have hy : P.y ≠ 1 := by
-    rw [h]; intro h'; exact IsComplete.two_ne_zero (E := E) (by linear_combination -h')
-  rw [toMontgomeryEquiv_apply, toMontgomeryFun, dite_eq_right_of_eq_false (eq_false hy),
-    some_eq_twoTorsionPoint_iff, monX, h, add_neg_cancel, mul_zero, zero_div]
-
-theorem toMontgomeryEquiv_symm_x (Q : E.toMontgomery.Point) (hv : Q.v ≠ 0) :
+@[simp] theorem toMontgomeryEquiv_symm_x (Q : E.toMontgomery.Point) :
     (E.toMontgomeryEquiv.symm Q).x = Q.u / Q.v := by
   rw [toMontgomeryEquiv_symm_apply]
   rcases Q with _ | ⟨X, Y, h⟩
-  · exact absurd MontgomeryModel.Point.v_zero hv
-  · rw [MontgomeryModel.Point.v_some] at hv
-    have hB := B_ne_zero (E := E)
-    have hY : Y ≠ 0 := fun h => hv (by rw [h, zero_div])
+  · exact (div_zero (0 : F)).symm
+  · have hB := B_ne_zero (E := E)
     change 𝔹 * X / Y = _
     rw [MontgomeryModel.Point.u_some, MontgomeryModel.Point.v_some]
-    field_simp
+    rcases eq_or_ne Y 0 with rfl | hY
+    · simp
+    · field_simp
 
 theorem toMontgomeryEquiv_symm_y (Q : E.toMontgomery.Point) (hQ : Q ≠ 0) :
     (E.toMontgomeryEquiv.symm Q).y = (Q.u - 1) / (Q.u + 1) := by

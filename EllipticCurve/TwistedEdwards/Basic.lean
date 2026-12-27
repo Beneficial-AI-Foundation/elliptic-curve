@@ -6,7 +6,6 @@ Authors: BAIF
 module
 
 public import EllipticCurve.Montgomery.Basic
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.LinearCombination
 
 /-! # Twisted Edwards models
@@ -18,7 +17,7 @@ formula `addX`, `addY` has no exceptional case (`addDen₁_ne_zero`, `addDen₂_
 affine points form the whole group (`EllipticCurve.TwistedEdwards.Group`).
 
 The Montgomery model `E.toMontgomery = (2 (a + d) / (a - d), 4 / (a - d))` of `E` is defined
-here, with the facts about it that make the map to it a bijection.
+here; the isomorphism with it is in `EllipticCurve.TwistedEdwards.Group`.
 
 The completeness argument `d_mul_sq_ne_one` is Bernstein–Birkner–Joye–Lange–Peters' as formalised
 in FEC `EllipticCurves/Messy/Edwards/AddFormulaBase.lean` (`lam_sq_ne_one`). -/
@@ -86,26 +85,11 @@ theorem equation_neg {x y : F} (h : E.Equation x y) : E.Equation (-x) y := by
   unfold Equation at h ⊢
   rwa [neg_sq]
 
-/-- On the model, `x = 0` forces `y² = 1`. -/
-theorem y_sq_eq_one_of_x_eq_zero {x y : F} (h : E.Equation x y) (hx : x = 0) : y ^ 2 = 1 := by
-  subst hx
-  unfold Equation at h
-  linear_combination h
-
-/-- On the model, `x = 0` forces `y = 1` or `y = -1`. -/
-theorem y_eq_one_or_eq_neg_one_of_x_eq_zero {x y : F} (h : E.Equation x y) (hx : x = 0) :
-    y = 1 ∨ y = -1 :=
-  sq_eq_one_iff.mp (y_sq_eq_one_of_x_eq_zero h hx)
-
 /-! ### Consequences of completeness -/
 
 section IsComplete
 
 variable (E) [E.IsComplete]
-
-/-- `d ≠ 0` for a complete model (`0` is a square). -/
-theorem d_ne_zero : E.d ≠ 0 := fun h =>
-  IsComplete.not_isSquare_d (E := E) ⟨0, by rw [h, mul_zero]⟩
 
 /-- `a ≠ d` for a complete model (`a` is a square, `d` is not). -/
 theorem a_ne_d : E.a ≠ E.d := fun h =>
@@ -113,33 +97,17 @@ theorem a_ne_d : E.a ≠ E.d := fun h =>
 
 variable {E}
 
-/-- On a complete model, `y² = 1` forces `x = 0` (since `a ≠ d`). -/
-theorem x_eq_zero_of_y_sq_eq_one {x y : F} (h : E.Equation x y) (hy : y ^ 2 = 1) : x = 0 := by
-  have key : (E.a - E.d) * x ^ 2 = 0 := by
-    unfold Equation at h
-    linear_combination h - (1 - E.d * x ^ 2) * hy
-  exact (pow_eq_zero_iff two_ne_zero).mp
+/-- On a complete model, the points with `x = 0` are those with `y² = 1`, i.e. `(0, ±1)`. -/
+theorem x_eq_zero_iff_y_sq_eq_one {x y : F} (h : E.Equation x y) : x = 0 ↔ y ^ 2 = 1 := by
+  unfold Equation at h
+  refine ⟨fun hx => by subst hx; linear_combination h, fun hy => ?_⟩
+  have key : (E.a - E.d) * x ^ 2 = 0 := by linear_combination h - (1 - E.d * x ^ 2) * hy
+  exact pow_eq_zero_iff two_ne_zero |>.mp
     ((mul_eq_zero.mp key).resolve_left (sub_ne_zero.mpr E.a_ne_d))
-
-/-- On a complete model, `(0, 1)` is the only point with `y = 1`. -/
-theorem x_eq_zero_of_y_eq_one {x y : F} (h : E.Equation x y) (hy : y = 1) : x = 0 :=
-  x_eq_zero_of_y_sq_eq_one h (by rw [hy, one_pow])
-
-/-- On a complete model, `(0, -1)` is the only point with `y = -1`. -/
-theorem x_eq_zero_of_y_eq_neg_one {x y : F} (h : E.Equation x y) (hy : y = -1) : x = 0 :=
-  x_eq_zero_of_y_sq_eq_one h (by rw [hy, neg_one_sq])
-
-/-- On a complete model, `x ≠ 0` gives `y ≠ 1`. -/
-theorem y_ne_one_of_x_ne_zero {x y : F} (h : E.Equation x y) (hx : x ≠ 0) : y ≠ 1 :=
-  fun hy => hx (x_eq_zero_of_y_eq_one h hy)
-
-/-- On a complete model, `x ≠ 0` gives `y ≠ -1`. -/
-theorem y_ne_neg_one_of_x_ne_zero {x y : F} (h : E.Equation x y) (hx : x ≠ 0) : y ≠ -1 :=
-  fun hy => hx (x_eq_zero_of_y_eq_neg_one h hy)
 
 /-- Completeness: `λ = d x₁ x₂ y₁ y₂` satisfies `λ² ≠ 1` for two points of a complete model,
 since `λ² = 1` would exhibit `d` as a square (BBJLP; after FEC `lam_sq_ne_one`). -/
-theorem d_mul_sq_ne_one {x₁ y₁ x₂ y₂ : F} (h1 : E.Equation x₁ y₁)
+private theorem d_mul_sq_ne_one {x₁ y₁ x₂ y₂ : F} (h1 : E.Equation x₁ y₁)
     (h2 : E.Equation x₂ y₂) : (E.d * x₁ * x₂ * y₁ * y₂) ^ 2 ≠ 1 := by
   unfold Equation at h1 h2
   intro hLamSq
@@ -247,26 +215,6 @@ theorem equation_addX_addY [E.IsComplete] (P Q : E.Point) :
     (E.a * (1 - e) ^ 2 - E.d * (y₃ * (1 - e)) ^ 2) * (x₃ * (1 + e) + NX) * hx₃ +
     ((1 + e) ^ 2 - E.d * NX ^ 2) * (y₃ * (1 - e) + NY) * hy₃
 
-/-- The addition formula is commutative: `x`-coordinate. -/
-theorem addX_comm (P Q : E.Point) : addX P Q = addX Q P := by
-  unfold addX addDen₁
-  ring
-
-/-- The addition formula is commutative: `y`-coordinate. -/
-theorem addY_comm (P Q : E.Point) : addY P Q = addY Q P := by
-  unfold addY addDen₂
-  ring
-
-/-- Adding `(0, -1)` on the left: `x`-coordinate. -/
-theorem addX_of_x_eq_zero_of_y_eq_neg_one {P : E.Point} (Q : E.Point) (hx : P.x = 0)
-    (hy : P.y = -1) : addX P Q = -Q.x := by
-  simp [addX, addDen₁, hx, hy]
-
-/-- Adding `(0, -1)` on the left: `y`-coordinate. -/
-theorem addY_of_x_eq_zero_of_y_eq_neg_one {P : E.Point} (Q : E.Point) (hx : P.x = 0)
-    (hy : P.y = -1) : addY P Q = -Q.y := by
-  simp [addY, addDen₂, hx, hy]
-
 /-! ### The Montgomery model of a twisted Edwards model -/
 
 variable (E)
@@ -275,90 +223,5 @@ variable (E)
 it (`E.toMontgomeryEquiv`). -/
 @[expose] def toMontgomery : MontgomeryModel F :=
   ⟨2 * (E.a + E.d) / (E.a - E.d), 4 / (E.a - E.d)⟩
-
-theorem toMontgomery_A : E.toMontgomery.A = 2 * (E.a + E.d) / (E.a - E.d) := rfl
-
-theorem toMontgomery_B : E.toMontgomery.B = 4 / (E.a - E.d) := rfl
-
-section IsComplete
-
-variable [E.IsComplete]
-
-/-- `a B = A + 2` relates the coefficients of `E` and of its Montgomery model. -/
-theorem a_mul_toMontgomery_B : E.a * E.toMontgomery.B = E.toMontgomery.A + 2 := by
-  have had : E.a - E.d ≠ 0 := sub_ne_zero.mpr E.a_ne_d
-  rw [toMontgomery_A, toMontgomery_B]
-  field_simp
-  ring
-
-/-- `d B = A - 2` relates the coefficients of `E` and of its Montgomery model. -/
-theorem d_mul_toMontgomery_B : E.d * E.toMontgomery.B = E.toMontgomery.A - 2 := by
-  have had : E.a - E.d ≠ 0 := sub_ne_zero.mpr E.a_ne_d
-  rw [toMontgomery_A, toMontgomery_B]
-  field_simp
-  ring
-
-/-- `B ≠ 0` for the Montgomery model of a complete `E`. -/
-theorem toMontgomery_B_ne_zero : E.toMontgomery.B ≠ 0 := by
-  rw [toMontgomery_B]
-  refine div_ne_zero ?_ (sub_ne_zero.mpr E.a_ne_d)
-  rw [show (4 : F) = 2 ^ 2 by norm_num]
-  exact pow_ne_zero 2 (IsComplete.two_ne_zero (E := E))
-
-/-- The Montgomery model of a complete twisted Edwards model is nonsingular:
-`A² - 4 = a d B² ≠ 0`. -/
-instance instIsNonsingularToMontgomery : E.toMontgomery.IsNonsingular where
-  two_ne_zero := IsComplete.two_ne_zero (E := E)
-  B_ne_zero := E.toMontgomery_B_ne_zero
-  A_sq_ne_four := by
-    intro h
-    have key : E.a * E.d * E.toMontgomery.B ^ 2 = 0 := by
-      linear_combination E.d * E.toMontgomery.B * E.a_mul_toMontgomery_B +
-        (E.toMontgomery.A + 2) * E.d_mul_toMontgomery_B + h
-    exact mul_ne_zero (mul_ne_zero (IsComplete.a_ne_zero (E := E)) E.d_ne_zero)
-      (pow_ne_zero 2 E.toMontgomery_B_ne_zero) key
-
-/-- On the monic model of `E.toMontgomery`, `x + B ≠ 0` (`u ≠ -1`): `u = -1` would give `v² = d`. -/
-theorem x_add_B_ne_zero {x y : F} (h : (TauCeti.Montgomery.model E.toMontgomery.A
-    E.toMontgomery.B).toAffine.Equation x y) : x + E.toMontgomery.B ≠ 0 := by
-  intro hx
-  have hB := E.toMontgomery_B_ne_zero
-  rw [WeierstrassCurve.Affine.equation_iff] at h
-  simp only [TauCeti.Montgomery.model_a₁, TauCeti.Montgomery.model_a₂,
-    TauCeti.Montgomery.model_a₃, TauCeti.Montgomery.model_a₄, TauCeti.Montgomery.model_a₆] at h
-  apply IsComplete.not_isSquare_d (E := E)
-  refine ⟨y / E.toMontgomery.B ^ 2, ?_⟩
-  have hx' : x = -E.toMontgomery.B := by linear_combination hx
-  subst hx'
-  rw [div_mul_div_comm, eq_div_iff (by positivity)]
-  linear_combination E.toMontgomery.B ^ 3 * E.d_mul_toMontgomery_B - h
-
-/-- On the monic model of `E.toMontgomery`, `x² + A B x + B² ≠ 0`: a root would make
-`A² - 4 = a d B²`, hence `d`, a square. So `(0, 0)` is the only affine point of order two. -/
-theorem sq_add_mul_add_sq_ne_zero (x : F) :
-    x ^ 2 + E.toMontgomery.A * E.toMontgomery.B * x + E.toMontgomery.B ^ 2 ≠ 0 := by
-  intro hq
-  obtain ⟨s, hs⟩ := IsComplete.isSquare_a (E := E)
-  have hs0 : s ≠ 0 := fun h => IsComplete.a_ne_zero (E := E) (by rw [hs, h, mul_zero])
-  have hB := E.toMontgomery_B_ne_zero
-  apply IsComplete.not_isSquare_d (E := E)
-  refine ⟨(2 * x + E.toMontgomery.A * E.toMontgomery.B) / (s * E.toMontgomery.B ^ 2), ?_⟩
-  rw [div_mul_div_comm, eq_div_iff (by positivity)]
-  linear_combination (-4) * hq - E.d * E.toMontgomery.B ^ 4 * hs +
-    E.toMontgomery.B ^ 2 * (E.d * E.toMontgomery.B * E.a_mul_toMontgomery_B +
-      (E.toMontgomery.A + 2) * E.d_mul_toMontgomery_B)
-
-/-- On the monic model of `E.toMontgomery`, `y = 0` forces `x = 0`. -/
-theorem x_eq_zero_of_y_eq_zero {x y : F} (h : (TauCeti.Montgomery.model E.toMontgomery.A
-    E.toMontgomery.B).toAffine.Equation x y) (hy : y = 0) : x = 0 := by
-  rw [WeierstrassCurve.Affine.equation_iff] at h
-  simp only [TauCeti.Montgomery.model_a₁, TauCeti.Montgomery.model_a₂,
-    TauCeti.Montgomery.model_a₃, TauCeti.Montgomery.model_a₄, TauCeti.Montgomery.model_a₆,
-    hy] at h
-  have key : x * (x ^ 2 + E.toMontgomery.A * E.toMontgomery.B * x + E.toMontgomery.B ^ 2) = 0 := by
-    linear_combination -h
-  exact (mul_eq_zero.mp key).resolve_right (E.sq_add_mul_add_sq_ne_zero x)
-
-end IsComplete
 
 end TwistedEdwardsModel
