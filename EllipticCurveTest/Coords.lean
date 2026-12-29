@@ -11,18 +11,18 @@ import Mathlib.Tactic.NormNum.Prime
 
 Checks by kernel `decide`, exhaustive over small prime fields, against independent computations:
 
-* **The Montgomery ladder** (`MontgomeryModel.XZ.ladderXZ`, with `a24 = 2` for `(A, B) = (10, 1)`
-  over `𝔽₁₁`) against brute-force multiples for the chord-and-tangent law (whose slope and
-  coordinates are the library's, `slopeB_eq`, `maddB_eq`), on every point of `(10, 1)` and of its
-  twist `(10, 2)` by the non-square `2`: for all scalars (`k % 2⁴` beyond `2⁴`), and over bit
-  sequences (`ladderBitsXZ`).
-* **RFC 7748 §5.2**: two X25519 test vectors, over `ZMod (2²⁵⁵ - 19)` (a commutative ring is
-  enough for the projective ladder), with the RFC's decoded scalars and `u`-coordinates.
+* **The Montgomery ladder** (`MontgomeryModel.RFC7748.ladderXZ`, with `a24 = 2` for
+  `(A, B) = (10, 1)` over `𝔽₁₁`) against brute-force multiples for the chord-and-tangent law, on
+  every point of `(10, 1)` and of its twist `(10, 2)` by the non-square `2`: for all scalars
+  (`k % 2⁴` beyond `2⁴`), and over bit sequences.
+* **RFC 7748**: the X25519 test vector of §5.2 and Alice's public key of §6.1, over
+  `ZMod (2²⁵⁵ - 19)` (a commutative ring is enough for the projective ladder), with the RFC's
+  decoded scalars and `u`-coordinates.
 * **Twisted Edwards coordinates** on `x² + y² = 1 + 8 x² y²` over `𝔽₁₁` (`a = 1`) and on
   `-x² + y² = 1 + 2 x² y²` over `𝔽₁₃` (`a = -1`): the extended addition, doubling and scalar
   multiplication and the projective doubling agree with the affine formula; negation, the
-  conversions and projective equality represent the expected points; `OnCurve`, `ProjEq` and
-  `IsZero` are decided by the kernel, without division, both ways. -/
+  identities, the conversions and projective equality represent the expected points; `OnCurve`
+  and `ProjEq` are decided by the kernel, without division, both ways. -/
 
 @[expose] public section
 
@@ -37,29 +37,21 @@ theorem a24_eq : (⟨10, 1⟩ : MontgomeryModel (ZMod 11)).a24 = 2 := by
   simp only [MontgomeryModel.a24, div_eq]
   decide
 
-/-- The library's ladder of `(10, 1)` is the projective ladder at `a24 = 2`, read through
-`U / W = U W⁹`. -/
+/-- The ladder over a bit sequence, computably, read through `x / z = x z⁹`. -/
+def ladderBitsU (bs : List Bool) (u : ZMod 11) : ZMod 11 :=
+  (MontgomeryModel.RFC7748.ladderXZ 2 bs u).1 * (MontgomeryModel.RFC7748.ladderXZ 2 bs u).2 ^ 9
+
+/-- The library's ladder of `(10, 1)` over a bit sequence is `ladderBitsU`. -/
+theorem ladderBits_eq (bs : List Bool) (u : ZMod 11) :
+    (⟨10, 1⟩ : MontgomeryModel (ZMod 11)).ladderBits bs u = ladderBitsU bs u := by
+  rw [MontgomeryModel.ladderBits, a24_eq, div_eq]
+  rfl
+
+/-- The library's ladder of `(10, 1)` is `ladderBitsU` on the bits of `k`. -/
 theorem ladder_eq (bits k : ℕ) (u : ZMod 11) :
     (⟨10, 1⟩ : MontgomeryModel (ZMod 11)).ladder bits k u =
-      (MontgomeryModel.XZ.ladderXZ 2 bits k u).U *
-        (MontgomeryModel.XZ.ladderXZ 2 bits k u).W ^ 9 := by
-  rw [MontgomeryModel.ladder, a24_eq, MontgomeryModel.XZ.ladder, MontgomeryModel.XZ.toU, div_eq]
-
-/-- The library's ladder of `(10, 1)` over a bit sequence, read through `U / W = U W⁹`. -/
-theorem ladderBits_eq (bs : List Bool) (u : ZMod 11) :
-    (⟨10, 1⟩ : MontgomeryModel (ZMod 11)).ladderBits bs u =
-      (MontgomeryModel.XZ.ladderBitsXZ 2 bs u).U *
-        (MontgomeryModel.XZ.ladderBitsXZ 2 bs u).W ^ 9 := by
-  rw [MontgomeryModel.ladderBits, a24_eq, MontgomeryModel.XZ.ladderBits,
-    MontgomeryModel.XZ.toU, div_eq]
-
-/-- The ladder over 4 bits, computably. -/
-def ladderU (k : ℕ) (u : ZMod 11) : ZMod 11 :=
-  (MontgomeryModel.XZ.ladderXZ 2 4 k u).U * (MontgomeryModel.XZ.ladderXZ 2 4 k u).W ^ 9
-
-/-- The ladder over a bit sequence, computably. -/
-def ladderBitsU (bs : List Bool) (u : ZMod 11) : ZMod 11 :=
-  (MontgomeryModel.XZ.ladderBitsXZ 2 bs u).U * (MontgomeryModel.XZ.ladderBitsXZ 2 bs u).W ^ 9
+      ladderBitsU ((List.range bits).reverse.map k.testBit) u :=
+  ladderBits_eq _ u
 
 /-- The points of `B v² = u³ + 10 u² + u`, with `none` the point at infinity. -/
 def ptsB (B : ZMod 11) : List (Option (ZMod 11 × ZMod 11)) :=
@@ -73,14 +65,6 @@ def slopeB (B : ZMod 11) (P Q : ZMod 11 × ZMod 11) : ZMod 11 :=
   if P.1 = Q.1 then (3 * P.1 ^ 2 + 2 * 10 * P.1 + 1) * (2 * B * P.2) ^ 9
   else (Q.2 - P.2) * (Q.1 - P.1) ^ 9
 
-/-- The computable slope is the library's, for every `B`. -/
-theorem slopeB_eq (B : ZMod 11) (P Q : ZMod 11 × ZMod 11) (h : ¬(P.1 = Q.1 ∧ P.2 = -Q.2)) :
-    (⟨10, B⟩ : MontgomeryModel (ZMod 11)).slope P.1 P.2 Q.1 Q.2 = slopeB B P Q := by
-  by_cases hu : P.1 = Q.1
-  · have hv : P.2 ≠ -Q.2 := fun hv => h ⟨hu, hv⟩
-    simp [MontgomeryModel.slope, MontgomeryModel.tangentSlope, slopeB, hu, hv, div_eq]
-  · simp [MontgomeryModel.slope, MontgomeryModel.chordSlope, slopeB, hu, div_eq]
-
 /-- The chord-and-tangent law of `B v² = u³ + 10 u² + u`, computably. -/
 def maddB (B : ZMod 11) :
     Option (ZMod 11 × ZMod 11) → Option (ZMod 11 × ZMod 11) → Option (ZMod 11 × ZMod 11)
@@ -91,15 +75,6 @@ def maddB (B : ZMod 11) :
     else
       let u := B * slopeB B P Q ^ 2 - 10 - P.1 - Q.1
       some (u, slopeB B P Q * (P.1 - u) - P.2)
-
-/-- On two affine points that are not inverse, `maddB` is the library's addition formula
-(`MontgomeryModel.addU`, `addV` at `MontgomeryModel.slope`; see `MontgomeryModel.some_add_some`). -/
-theorem maddB_eq (B : ZMod 11) (P Q : ZMod 11 × ZMod 11) (h : ¬(P.1 = Q.1 ∧ P.2 = -Q.2)) :
-    let M : MontgomeryModel (ZMod 11) := ⟨10, B⟩
-    maddB B (some P) (some Q) =
-      some (M.addU P.1 Q.1 (M.slope P.1 P.2 Q.1 Q.2),
-        M.addV P.1 Q.1 P.2 (M.slope P.1 P.2 Q.1 Q.2)) := by
-  simp only [maddB, h, ↓reduceIte, slopeB_eq B P Q h, MontgomeryModel.addU, MontgomeryModel.addV]
 
 /-- `k • P` by repeated addition. -/
 def nsmulB (B : ZMod 11) (P : Option (ZMod 11 × ZMod 11)) : ℕ → Option (ZMod 11 × ZMod 11)
@@ -115,7 +90,8 @@ def uOf : Option (ZMod 11 × ZMod 11) → ZMod 11
 example : ¬ IsSquare (2 : ZMod 11) ∧
     (⟨10, 1⟩ : MontgomeryModel (ZMod 11)).twist 2 = ⟨10, 2⟩ := by
   refine ⟨by unfold IsSquare; decide, ?_⟩
-  rw [MontgomeryModel.twist_def, one_mul]
+  change (⟨10, 1 * 2⟩ : MontgomeryModel (ZMod 11)) = ⟨10, 2⟩
+  rw [one_mul]
 
 /-- Between them, the curve and its twist have every `u` as a `u`-coordinate. -/
 example : ∀ u : ZMod 11, ∃ P ∈ ptsB 1 ++ ptsB 2, uOf P = u := by decide +kernel
@@ -123,7 +99,7 @@ example : ∀ u : ZMod 11, ∃ P ∈ ptsB 1 ++ ptsB 2, uOf P = u := by decide +k
 /-- **The ladder over 4 bits computes `u((k % 2⁴) • P)`** on every point of the curve and of its
 twist, for every `k < 40`. -/
 example : ∀ B ∈ [(1 : ZMod 11), 2], ∀ P ∈ ptsB B, ∀ k ∈ List.range 40,
-    ladderU k (uOf P) = uOf (nsmulB B P (k % 16)) := by
+    ladderBitsU ((List.range 4).reverse.map k.testBit) (uOf P) = uOf (nsmulB B P (k % 16)) := by
   decide +kernel
 
 /-- **The ladder over a bit sequence `bs` computes `u(n • P)`** for `n = Nat.ofDigits 2 bs.reverse`,
@@ -134,7 +110,7 @@ example : ∀ B ∈ [(1 : ZMod 11), 2], ∀ P ∈ ptsB B, ∀ k ∈ List.range 3
     ladderBitsU bs (uOf P) = uOf (nsmulB B P (Nat.ofDigits 2 (bs.reverse.map Bool.toNat))) := by
   decide +kernel
 
-/-! ### RFC 7748 §5.2 -/
+/-! ### RFC 7748 test vectors -/
 
 /-- The prime `2²⁵⁵ - 19` of Curve25519. -/
 def p25519 : ℕ := 2 ^ 255 - 19
@@ -143,20 +119,22 @@ def p25519 : ℕ := 2 ^ 255 - 19
 `34426434…4838` (bytes `e6db6867…`), output `37325765…9395` (bytes `c3da5537…`); `a24 = 121665`
 for `A = 486662`. -/
 example :
-    let R := MontgomeryModel.XZ.ladderXZ (121665 : ZMod p25519) 255
-      31029842492115040904895560451863089656472772604678260265531221036453811406496
+    let R := MontgomeryModel.RFC7748.ladderXZ (121665 : ZMod p25519)
+      ((List.range 255).reverse.map
+        (31029842492115040904895560451863089656472772604678260265531221036453811406496).testBit)
       34426434033919594451155107781188821651316167215306631574996226621102155684838
-    R.U = 37325765543539916631701301279660700968428932651319597985674090122993663859395 * R.W ∧
-      R.W ≠ 0 := by
+    R.1 = 37325765543539916631701301279660700968428932651319597985674090122993663859395 * R.2 ∧
+      R.2 ≠ 0 := by
   decide +kernel
 
 /-- RFC 7748 §6.1: Alice's public key, the ladder at `u = 9` for the decoded scalar
 `48024180…5280` (bytes `77076d0a…`), is `48084050…0437` (bytes `8520f009…`). -/
 example :
-    let R := MontgomeryModel.XZ.ladderXZ (121665 : ZMod p25519) 255
-      48024180843069071553745934684982006431825596986621126406018887516696408295280 9
-    R.U = 48084050389777770101701157326923977117307187144965043058462938058489685090437 * R.W ∧
-      R.W ≠ 0 := by
+    let R := MontgomeryModel.RFC7748.ladderXZ (121665 : ZMod p25519)
+      ((List.range 255).reverse.map
+        (48024180843069071553745934684982006431825596986621126406018887516696408295280).testBit) 9
+    R.1 = 48084050389777770101701157326923977117307187144965043058462938058489685090437 * R.2 ∧
+      R.2 ≠ 0 := by
   decide +kernel
 
 /-! ### Twisted Edwards coordinates, `a = 1` -/
@@ -182,12 +160,9 @@ def nsmulE (P : ZMod 11 × ZMod 11) : ℕ → ZMod 11 × ZMod 11
   | 0 => (0, 1)
   | n + 1 => add (nsmulE P n) P
 
-/-- The maps from affine points are the coordinates `(x : y : 1 : x y)`, `(x : y : 1)`,
-`((x : 1), (y : 1))`. -/
-example (P : E.Point) :
-    P.toExtended = toExt (P.x, P.y) ∧ P.toProjective = ⟨P.x, P.y, 1⟩ ∧
-      P.toCompleted = ⟨P.x, P.y, 1, 1⟩ :=
-  ⟨rfl, rfl, rfl⟩
+/-- The map from affine points is the coordinates `(x : y : 1 : x y)`. -/
+example (P : E.Point) : P.toExtended = toExt (P.x, P.y) :=
+  rfl
 
 /-- `OnCurve` holds exactly on the curve: every affine point is on it in each system, and tuples
 off the curve, with a zero denominator, or with `X Y ≠ Z T` are not. -/
@@ -209,10 +184,17 @@ example : ∀ P ∈ pts, ∀ n ∈ List.range 9,
       ofExt (TwistedEdwardsModel.Extended.nsmul n (toExt P)) = nsmulE P n := by
   decide +kernel
 
-/-- `IsZero` detects exactly the neutral element `(0, 1)`, and `8 • P = 0` (the group has
-order `8`). -/
-example : ∀ P ∈ pts, ((toExt P).IsZero ↔ P = (0, 1)) ∧
-    (TwistedEdwardsModel.Extended.nsmul 8 (toExt P)).IsZero := by
+/-- Projective equality with the identity detects exactly the neutral element `(0, 1)`, and
+`8 • P = 0` (the group has order `8`). -/
+example : ∀ P ∈ pts,
+    ((toExt P).toProjective.ProjEq TwistedEdwardsModel.Projective.identity ↔ P = (0, 1)) ∧
+    (TwistedEdwardsModel.Extended.nsmul 8 (toExt P)).toProjective.ProjEq
+      TwistedEdwardsModel.Projective.identity := by
+  decide +kernel
+
+/-- Doubling in extended coordinates (through projective coordinates) is on the curve and agrees
+with the affine formula. -/
+example : ∀ P ∈ pts, (toExt P).double.OnCurve ∧ ofExt (toExt P).double = add P P := by
   decide +kernel
 
 /-- Projective doubling ("dbl-2008-bbjlp", here with `a = 1`) is on the curve and agrees with the
@@ -223,37 +205,28 @@ example : ∀ P ∈ pts,
   decide +kernel
 
 /-- The conversions represent the same point: from completed (a doubling result) to extended and
-projective, and from projective to extended and completed. -/
+projective, and from projective to extended. -/
 example : ∀ P ∈ pts,
     let R := (⟨P.1, P.2, 1⟩ : E.Projective).double
     let S : E.Projective := ⟨2 * P.1, 2 * P.2, 2⟩
     R.toExtended.OnCurve ∧ ofExt R.toExtended = add P P ∧
     R.toProjective.OnCurve ∧ ofProj R.toProjective = add P P ∧
     S.toExtended.OnCurve ∧ ofExt S.toExtended = P ∧
-    S.toCompleted.OnCurve ∧ ofCompleted S.toCompleted = P ∧
-    (toExt P).toProjective.OnCurve ∧ ofProj (toExt P).toProjective = P ∧
-    (toExt P).toCompleted.OnCurve ∧ ofCompleted (toExt P).toCompleted = P := by
+    (toExt P).toProjective.OnCurve ∧ ofProj (toExt P).toProjective = P := by
   decide +kernel
 
-/-- Projective equality is equality of the represented points, in each system. -/
+/-- Projective equality is equality of the represented points. -/
 example : ∀ P ∈ pts, ∀ Q ∈ pts,
-    ((toExt P).ProjEq ⟨2 * Q.1, 2 * Q.2, 2, 4 * Q.1 * Q.2⟩ ↔ P = Q) ∧
-    ((⟨P.1, P.2, 1⟩ : E.Projective).ProjEq ⟨3 * Q.1, 3 * Q.2, 3⟩ ↔ P = Q) ∧
-    ((⟨P.1, P.2, 1, 1⟩ : E.Completed).ProjEq ⟨3 * Q.1, 5 * Q.2, 3, 5⟩ ↔ P = Q) := by
+    ((⟨P.1, P.2, 1⟩ : E.Projective).ProjEq ⟨3 * Q.1, 3 * Q.2, 3⟩ ↔ P = Q) := by
   decide +kernel
 
-/-- The identities are on the curve and represent `(0, 1)`; the negations represent `(-x, y)`. -/
+/-- The identities are on the curve and represent `(0, 1)`; extended negation represents
+`(-x, y)`. -/
 example : (TwistedEdwardsModel.Extended.identity : E.Extended).OnCurve ∧
     ofExt TwistedEdwardsModel.Extended.identity = (0, 1) ∧
     (TwistedEdwardsModel.Projective.identity : E.Projective).OnCurve ∧
     ofProj TwistedEdwardsModel.Projective.identity = (0, 1) ∧
-    (TwistedEdwardsModel.Completed.identity : E.Completed).OnCurve ∧
-    ofCompleted TwistedEdwardsModel.Completed.identity = (0, 1) ∧
-    ∀ P ∈ pts, (toExt P).neg.OnCurve ∧ ofExt (toExt P).neg = (-P.1, P.2) ∧
-      (⟨P.1, P.2, 1⟩ : E.Projective).neg.OnCurve ∧
-      ofProj (⟨P.1, P.2, 1⟩ : E.Projective).neg = (-P.1, P.2) ∧
-      (⟨P.1, P.2, 1, 1⟩ : E.Completed).neg.OnCurve ∧
-      ofCompleted (⟨P.1, P.2, 1, 1⟩ : E.Completed).neg = (-P.1, P.2) := by
+    ∀ P ∈ pts, (toExt P).neg.OnCurve ∧ ofExt (toExt P).neg = (-P.1, P.2) := by
   decide +kernel
 
 /-! ### Twisted Edwards coordinates, `a = -1` -/
